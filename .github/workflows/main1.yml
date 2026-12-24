@@ -24,16 +24,26 @@ jobs:
       - name: Cache OpenWrt downloads
         uses: actions/cache@v5
         with:
-          path: openwrt/dl
+          path: dl
           key: owrt-dl-v25.12.7
 
-      - name: Fetch OpenWrt v25.12.7 and apply the KM08-708H patch
+      - name: Fetch OpenWrt v25.12.7
         run: |
           set -euo pipefail
+          rm -rf openwrt
           git clone --depth 1 --branch v25.12.7 https://github.com/openwrt/openwrt.git openwrt
-          curl -fsSL https://github.com/openwrt/openwrt/pull/19607.patch -o km08.patch
-          grep -q 'mt7621_mercury_km08-708h' km08.patch
+          mkdir -p openwrt/dl
+          if [ -d dl ]; then cp -a dl/. openwrt/dl/; fi
+
+      - name: Get the KM08-708H patch from the PR branch and apply it
+        run: |
+          set -euo pipefail
           cd openwrt
+          git fetch --depth 2 origin pull/19607/head || { echo "fetch failed, retrying"; sleep 10; git fetch --depth 2 origin pull/19607/head; }
+          git diff FETCH_HEAD^ FETCH_HEAD > ../km08.patch
+          echo "patch: $(wc -c < ../km08.patch) bytes, $(grep -c '^diff --git' ../km08.patch) files"
+          grep -q 'mt7621_mercury_km08-708h' ../km08.patch
+          [ "$(grep -c '^diff --git' ../km08.patch)" = "5" ] || { echo "::error::unexpected patch content"; exit 1; }
           patch -p1 --forward --batch --fuzz=3 < ../km08.patch
 
       - name: Fix USB VBUS regulator for kernel 6.12
@@ -109,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           cd openwrt
-          ./scripts/feeds update -a
+          ./scripts/feeds update -a || { echo "feeds update failed, retrying once"; sleep 10; ./scripts/feeds update -a; }
           ./scripts/feeds install -a
 
       - name: Configure
@@ -144,7 +154,7 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:
-          name: srour-kt708-v25.12.7-r2
+          name: srour-kt708-v25.12.7-r6
           path: |
             openwrt/bin/targets/ramips/mt7621/*factory.bin
             openwrt/bin/targets/ramips/mt7621/*sysupgrade.bin
