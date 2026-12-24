@@ -57,6 +57,23 @@ jobs:
           PY
           grep -n 'reg_vbus\|vbus-supply' target/linux/ramips/dts/mt7621_mercury_km08-708h.dts
 
+      - name: Add board network config for this model
+        run: |
+          set -euo pipefail
+          cd openwrt
+          python3 - <<'PY'
+          p = 'target/linux/ramips/mt7621/base-files/etc/board.d/02_network'
+          s = open(p).read()
+          i = s.index("\tcase $board in\n")
+          branch = '\tcase $board in\n\tmercury,km08-708h)\n\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"\n\t\t;;\n'
+          if 'mercury,km08-708h' not in s:
+              s = s[:i] + branch + s[i + len("\tcase $board in\n"):]
+              open(p, 'w').write(s)
+          print('02_network: board case present')
+          PY
+          sh -n target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+          grep -n -A2 'mercury,km08-708h' target/linux/ramips/mt7621/base-files/etc/board.d/02_network
+
       - name: Add SROUR identity files
         run: |
           set -euo pipefail
@@ -76,6 +93,8 @@ jobs:
           EOF
           cat > openwrt/files/etc/uci-defaults/99-srour <<'EOF'
           #!/bin/sh
+          [ -f /etc/config/system ] || touch /etc/config/system
+          uci -q get system.@system[0] >/dev/null 2>&1 || uci -q add system system
           uci -q set system.@system[0].hostname='SROUR-AP'
           uci -q set system.@system[0].timezone='EET-2'
           uci -q set system.@system[0].zonename='Africa/Cairo'
@@ -86,6 +105,13 @@ jobs:
           chmod +x openwrt/files/etc/uci-defaults/99-srour
           find openwrt/files -type f | sort
 
+      - name: Install package feeds (needed for LuCI)
+        run: |
+          set -euo pipefail
+          cd openwrt
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
       - name: Configure
         run: |
           set -euo pipefail
@@ -94,6 +120,9 @@ jobs:
           CONFIG_TARGET_ramips=y
           CONFIG_TARGET_ramips_mt7621=y
           CONFIG_TARGET_ramips_mt7621_DEVICE_mercury_km08-708h=y
+          CONFIG_PACKAGE_luci=y
+          CONFIG_PACKAGE_luci-mod-admin-full=y
+          CONFIG_PACKAGE_uhttpd=y
           CFG
           make defconfig
           grep -q 'CONFIG_TARGET_ramips_mt7621_DEVICE_mercury_km08-708h=y' .config || { echo "::error::device symbol missing - patch did not register the device"; exit 1; }
@@ -115,7 +144,7 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:
-          name: srour-kt708-v25.12.7
+          name: srour-kt708-v25.12.7-r2
           path: |
             openwrt/bin/targets/ramips/mt7621/*factory.bin
             openwrt/bin/targets/ramips/mt7621/*sysupgrade.bin
