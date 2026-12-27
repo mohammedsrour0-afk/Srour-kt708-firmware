@@ -1,0 +1,43 @@
+#!/bin/sh
+# SROUR first-boot setup: identity, LAN address, DHCP pool, Wi-Fi name.
+# Runs once on first boot, then deletes itself. Never touches firewall rules
+# beyond what 99-srour-radius adds.
+
+[ -f /etc/config/system ] || touch /etc/config/system
+uci -q get system.@system[0] >/dev/null 2>&1 || uci -q add system system
+uci -q set system.@system[0].hostname='SROUR-AP'
+uci -q set system.@system[0].timezone='EET-2'
+uci -q set system.@system[0].zonename='Africa/Cairo'
+uci -q set system.@system[0].description='SROUR KT-708'
+uci -q commit system
+
+# LAN keeps the address the panel always used: 192.168.1.20
+uci -q set network.lan.proto='static'
+uci -q set network.lan.ipaddr='192.168.1.20'
+uci -q set network.lan.netmask='255.255.255.0'
+uci -q commit network
+
+# DHCP server on the LAN with a small pool, so a laptop plugged straight into
+# the box gets an address without touching its own settings.
+uci -q set dhcp.lan.ignore='0'
+uci -q set dhcp.lan.start='150'
+uci -q set dhcp.lan.limit='50'
+uci -q set dhcp.lan.leasetime='12h'
+uci -q commit dhcp
+
+# Wi-Fi: SSID "SROUR" and a random password written to /etc/srour-wifi.txt
+# (read it over SSH, or change it from LuCI -> Network -> Wireless).
+wifi config >/dev/null 2>&1 || true
+if [ -f /etc/config/wireless ]; then
+	PW=$(tr -dc 'a-z0-9' </dev/urandom 2>/dev/null | head -c 10)
+	[ -n "$PW" ] || PW="srour$(cut -c1-6 /proc/sys/kernel/random/uuid | tr -d '-')"
+	uci -q set wireless.@wifi-iface[0].ssid='SROUR'
+	uci -q set wireless.@wifi-iface[0].encryption='psk2'
+	uci -q set wireless.@wifi-iface[0].key="$PW"
+	uci -q set wireless.@wifi-iface[0].disabled='0'
+	uci -q commit wireless
+	umask 077
+	printf 'SSID: SROUR\nPassword: %s\n' "$PW" > /etc/srour-wifi.txt
+fi
+
+exit 0

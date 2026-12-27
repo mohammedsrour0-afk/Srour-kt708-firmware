@@ -1,0 +1,3 @@
+SROUR firmware for KT-708 / Mercury KM08-708H
+Base: OpenWrt 25.12.7 (ramips/mt7621)
+Includes: SROUR RADIUS + hotspot panel (Arabic, 12 login designs)

@@ -1,0 +1,56 @@
+#!/bin/sh
+# SROUR RADIUS diagnostics for LuCI (CGI, read-only JSON).
+# Install as /www/cgi-bin/srour-diag
+echo "Content-Type: application/json; charset=utf-8"
+echo "Cache-Control: no-store"
+echo
+LOG=/etc/srour-radius/install.log
+PAYLOAD=/etc/srour-radius/payload.tar.gz
+APP=/tmp/srour
+ALT=/opt/srour-radius
+[ -f "$APP/srour_radius.py" ] || APP=$ALT
+
+esc() { sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\n' '|' | sed 's/|/\\n/g'; }
+bool() { if "$@" >/dev/null 2>&1; then echo -n true; else echo -n false; fi; }
+
+PY=$APP/python/usr/bin/python3.11
+STDLIB=""
+SQLITE="no"
+if [ -x "$PY" ] && [ -x "$APP/run.sh" ]; then
+	OUT=$(timeout 12 sh "$APP/run.sh" --selftest 2>&1)
+	STDLIB=$(echo "$OUT" | sed -n 's/^stdlib //p' | head -1)
+	SQLITE=$(echo "$OUT" | sed -n 's/^sqlite //p' | head -1)
+	[ -n "$SQLITE" ] || SQLITE="no"
+fi
+
+SYS_PY=""
+if [ -x /usr/bin/python3 ]; then
+	SYS_PY=$(timeout 6 /usr/bin/python3 -c "import sys;print(sys.version.split()[0])" 2>/dev/null)
+	[ -n "$SYS_PY" ] || SYS_PY="present-but-failed"
+fi
+
+echo -n '{"ok":true'
+echo -n ',"init_script":';      bool [ -f /etc/init.d/srour-radius ]
+echo -n ',"payload_archive":';  bool [ -f "$PAYLOAD" ]
+echo -n ',"app_dir":"'"$APP"'"'
+BUILD_NUM=""
+[ -f "$APP/BUILD" ] && BUILD_NUM=$(head -n 1 "$APP/BUILD" 2>/dev/null | tr -cd '0-9')
+echo -n ',"build":"'"$BUILD_NUM"'"'
+echo -n ',"app_extracted":';    bool [ -f "$APP/srour_radius.py" ]
+echo -n ',"interpreter":';      bool [ -x "$PY" ]
+echo -n ',"python_bin":"'"$PY"'"'
+echo -n ',"stdlib":"'"$(echo "$STDLIB" | esc)"'"'
+echo -n ',"sqlite_version":"'"$(echo "$SQLITE" | esc)"'"'
+echo -n ',"system_python":"'"$(echo "$SYS_PY" | esc)"'"'
+echo -n ',"listening_8088":'
+{ netstat -ltn 2>/dev/null | grep -q ':8088' || ss -ltn 2>/dev/null | grep -q ':8088'; } && echo -n true || echo -n false
+echo -n ',"root_free_kb":';    df -k / 2>/dev/null | awk 'NR==2{print $4+0; exit}'
+echo -n ',"overlay_free_kb":'; df -k /overlay 2>/dev/null | awk 'NR==2{print $4+0; exit}'
+echo -n ',"tmp_free_kb":';      df -k /tmp 2>/dev/null | awk 'NR==2{print $4+0; exit}'
+echo -n ',"log":'
+if [ -f "$LOG" ]; then
+	tail -n 15 "$LOG" 2>/dev/null | esc | sed 's/^/"/; s/$/"/'
+else
+	echo -n '""'
+fi
+echo '}'

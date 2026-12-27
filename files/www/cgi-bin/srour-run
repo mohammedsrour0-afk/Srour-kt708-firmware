@@ -1,0 +1,101 @@
+#!/bin/sh
+# SROUR RADIUS — start the panel from the browser and report exactly what happened.
+# Install as /www/cgi-bin/srour-run ; open http://192.168.1.1/cgi-bin/srour-run
+# LAN only. ?dry=1 reports without starting.
+echo "Content-Type: application/json; charset=utf-8"
+echo "Cache-Control: no-store"
+echo
+
+case "${REMOTE_ADDR:-}" in
+	127.*|10.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*|::1|"") ;;
+	*) echo '{"ok":false,"error":"LAN only"}'; exit 0 ;;
+esac
+
+LOG=/etc/srour-radius/install.log
+PAYLOAD=/etc/srour-radius/payload.tar.gz
+APP=/tmp/srour
+DRY=0
+case "${QUERY_STRING:-}" in *dry=1*) DRY=1 ;; esac
+
+jesc() { tr '\n' '\001' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' | tr '\001' '\n' | awk 'BEGIN{ORS=""}{if(NR>1)printf "\\n"; print}'; }
+field() { printf ',"%s":"%s"' "$1" "$(printf '%s' "$2" | jesc)"; }
+
+mkdir -p /etc/srour-radius 2>/dev/null
+
+# fresh copy of the payload every time, so the newest code always runs
+UNPACK="no-payload"
+if [ -f "$PAYLOAD" ]; then
+	rm -rf "$APP" 2>/dev/null
+	mkdir -p "$APP" 2>/dev/null
+	if tar -xzf "$PAYLOAD" -C "$APP" 2>>"$LOG"; then UNPACK="ok"; else UNPACK="failed"; fi
+fi
+[ -f "$APP/srour_radius.py" ] || APP=/opt/srour-radius
+
+echo -n '{"ok":true'
+field app "$APP"
+field unpack "$UNPACK"
+
+if [ ! -f "$APP/srour_radius.py" ]; then
+	echo ',"error":"no payload anywhere"}'
+	exit 0
+fi
+
+PY="$APP/python/usr/bin/python3.11"
+PH="$APP/python/usr"
+PP="$APP/python/usr/lib/python3.11"
+LL="$APP/python/usr/lib"
+[ -x "$PY" ] || chmod 755 "$PY" 2>/dev/null
+chmod 755 "$APP/run.sh" "$APP/srour_radius.py" 2>/dev/null
+
+field python_bin "$PY"
+field pythonhome "$PH"
+field pythonpath "$PP"
+field ld_library_path "$LL"
+field libs_present "$(ls -1 "$LL" 2>/dev/null | tr '\n' ' ')"
+field libsqlite3 "$(ls -l "$LL/libsqlite3.so.0" 2>/dev/null)"
+
+# explicit env on the command line — no reliance on export/sourcing
+PROBE=$(env PYTHONHOME="$PH" PYTHONPATH="$PP" LD_LIBRARY_PATH="$LL" "$PY" -S -c \
+	"import sys,sqlite3,_sqlite3;print('prefix='+sys.prefix);print('stdlib='+sqlite3.__file__);print('ext='+_sqlite3.__file__);print('sqlite='+sqlite3.sqlite_version)" 2>&1)
+field probe "$PROBE"
+
+LISTEN=false
+{ netstat -ltn 2>/dev/null | grep -q ':8088' || ss -ltn 2>/dev/null | grep -q ':8088'; } && LISTEN=true
+
+METHOD="none"
+if [ "$DRY" = "0" ] && [ "$LISTEN" = "false" ]; then
+	: > /tmp/srour-start.log 2>/dev/null
+	if command -v start-stop-daemon >/dev/null 2>&1; then
+		METHOD="start-stop-daemon"
+		start-stop-daemon -S -b -x "$PY" -- -S "$APP/srour_radius.py" serve --data-dir /etc/srour-radius \
+			>>/tmp/srour-start.log 2>&1
+	elif command -v setsid >/dev/null 2>&1; then
+		METHOD="setsid"
+		env PYTHONHOME="$PH" PYTHONPATH="$PP" LD_LIBRARY_PATH="$LL" PYTHONUNBUFFERED=1 \
+			setsid "$PY" -S "$APP/srour_radius.py" serve --data-dir /etc/srour-radius \
+			>>/tmp/srour-start.log 2>&1 &
+	else
+		METHOD="background"
+		env PYTHONHOME="$PH" PYTHONPATH="$PP" LD_LIBRARY_PATH="$LL" PYTHONUNBUFFERED=1 \
+			"$PY" -S "$APP/srour_radius.py" serve --data-dir /etc/srour-radius \
+			>>/tmp/srour-start.log 2>&1 &
+	fi
+	# start-stop-daemon cannot pass env vars portably: fall back to the explicit form
+	if [ "$METHOD" = "start-stop-daemon" ]; then
+		sleep 1
+		if ! { netstat -ltn 2>/dev/null | grep -q ':8088' || ss -ltn 2>/dev/null | grep -q ':8088'; }; then
+			METHOD="start-stop-daemon+background"
+			env PYTHONHOME="$PH" PYTHONPATH="$PP" LD_LIBRARY_PATH="$LL" PYTHONUNBUFFERED=1 \
+				"$PY" -S "$APP/srour_radius.py" serve --data-dir /etc/srour-radius \
+				>>/tmp/srour-start.log 2>&1 &
+		fi
+	fi
+	sleep 4
+	{ netstat -ltn 2>/dev/null | grep -q ':8088' || ss -ltn 2>/dev/null | grep -q ':8088'; } && LISTEN=true
+fi
+
+field method "$METHOD"
+echo -n ',"listening_8088":'"$LISTEN"
+field start_log "$(head -20 /tmp/srour-start.log 2>/dev/null)"
+field log_tail "$(tail -n 20 "$LOG" 2>/dev/null)"
+echo '}'

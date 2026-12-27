@@ -1,0 +1,50 @@
+# SROUR RADIUS — runs at every boot via /etc/init.d/done (executed with sh,
+# so it does not depend on file modes). Payload lives in flash as a 2.4 MB
+# archive and is unpacked into RAM (/tmp), so the overlay only needs ~2.4 MB.
+LOG=/etc/srour-radius/install.log
+PAYLOAD=/etc/srour-radius/payload.tar.gz
+APP=/tmp/srour
+FALLBACK=/opt/srour-radius
+
+mkdir -p /etc/srour-radius 2>/dev/null
+echo "--- $(date) boot" >> "$LOG" 2>/dev/null
+log() { echo "$*" >> "$LOG" 2>/dev/null; logger -t srour-radius "$*" 2>/dev/null; }
+
+if [ -f "$PAYLOAD" ]; then
+	if [ ! -f "$APP/srour_radius.py" ]; then
+		mkdir -p "$APP" 2>/dev/null
+		if tar -xzf "$PAYLOAD" -C "$APP" 2>>"$LOG"; then
+			log "payload unpacked to $APP"
+		else
+			log "unpack FAILED (out of space in /tmp?)"
+		fi
+	fi
+else
+	log "payload archive missing at $PAYLOAD"
+fi
+
+# fall back to a direct /opt install if one exists
+[ -f "$APP/srour_radius.py" ] || { [ -f "$FALLBACK/srour_radius.py" ] && APP="$FALLBACK"; }
+
+if [ ! -f "$APP/srour_radius.py" ]; then
+	log "NOT INSTALLED: no payload anywhere — nothing to start"
+	exit 0
+fi
+
+chmod 755 "$APP/run.sh" "$APP/srour_radius.py" "$APP/python/usr/bin/python3.11" 2>/dev/null
+chmod -R u+rwX /etc/srour-radius 2>/dev/null
+
+SELFTEST=$(sh "$APP/run.sh" --selftest 2>&1 | tr "\n" " " | head -c 400)
+log "selftest: $SELFTEST"
+
+if ! /etc/init.d/srour-radius enabled 2>/dev/null; then
+	/etc/init.d/srour-radius enable 2>/dev/null
+fi
+/etc/init.d/srour-radius restart 2>/dev/null || /etc/init.d/srour-radius start 2>/dev/null
+sleep 1
+if netstat -ltn 2>/dev/null | grep -q ':8088' || ss -ltn 2>/dev/null | grep -q ':8088'; then
+	log "listening on 8088"
+else
+	log "NOT listening on 8088"
+fi
+exit 0

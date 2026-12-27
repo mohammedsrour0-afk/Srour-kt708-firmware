@@ -1,6 +1,11 @@
 name: build-kt708
 on:
   workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - 'files/**'
+      - '.github/workflows/main.yml'
 permissions:
   contents: read
 jobs:
@@ -8,6 +13,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 330
     steps:
+      - name: Checkout the SROUR tree
+        uses: actions/checkout@v4
+
       - name: Free disk space
         run: |
           set -euo pipefail
@@ -18,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync swig unzip zlib1g-dev file wget ca-certificates cpio time patch
+          sudo apt-get install -y --no-install-recommends build-essential clang flex bison g++ gawk gcc-multilib g++-multilib gettext git libncurses-dev libssl-dev python3 python3-setuptools rsync swig unzip zlib1g-dev file wget ca-certificates cpio time patch squashfs-tools
           sudo apt-get install -y python3-distutils || true
 
       - name: Cache OpenWrt downloads
@@ -27,16 +35,23 @@ jobs:
           path: dl
           key: owrt-dl-v25.12.7
 
-      - name: Fetch OpenWrt v25.12.7 and apply the KM08-708H patch
+      - name: Fetch OpenWrt v25.12.7
         run: |
           set -euo pipefail
           rm -rf openwrt
           git clone --depth 1 --branch v25.12.7 https://github.com/openwrt/openwrt.git openwrt
           mkdir -p openwrt/dl
           if [ -d dl ]; then cp -a dl/. openwrt/dl/; fi
-          curl -fsSL https://github.com/openwrt/openwrt/pull/19607.patch -o km08.patch
-          grep -q 'mt7621_mercury_km08-708h' km08.patch
+
+      - name: Get the KM08-708H patch from the PR branch and apply it
+        run: |
+          set -euo pipefail
           cd openwrt
+          git fetch --depth 2 origin pull/19607/head || { echo "fetch failed, retrying"; sleep 10; git fetch --depth 2 origin pull/19607/head; }
+          git diff FETCH_HEAD^ FETCH_HEAD > ../km08.patch
+          echo "patch: $(wc -c < ../km08.patch) bytes, $(grep -c '^diff --git' ../km08.patch) files"
+          grep -q 'mt7621_mercury_km08-708h' ../km08.patch
+          [ "$(grep -c '^diff --git' ../km08.patch)" = "5" ] || { echo "::error::unexpected patch content"; exit 1; }
           patch -p1 --forward --batch --fuzz=3 < ../km08.patch
 
       - name: Fix USB VBUS regulator for kernel 6.12
@@ -71,48 +86,27 @@ jobs:
           branch = '\tcase $board in\n\tmercury,km08-708h)\n\t\tucidef_set_interfaces_lan_wan "lan1 lan2 lan3 lan4" "wan"\n\t\t;;\n'
           if 'mercury,km08-708h' not in s:
               s = s[:i] + branch + s[i + len("\tcase $board in\n"):]
-              open(p, 'w').write(s)
+          open(p, 'w').write(s)
           print('02_network: board case present')
           PY
           sh -n target/linux/ramips/mt7621/base-files/etc/board.d/02_network
           grep -n -A2 'mercury,km08-708h' target/linux/ramips/mt7621/base-files/etc/board.d/02_network
 
-      - name: Add SROUR identity files
+      - name: Copy the SROUR overlay into the image
         run: |
           set -euo pipefail
-          mkdir -p openwrt/files/etc/uci-defaults
-          cat > openwrt/files/etc/banner <<'EOF'
-            ____  ____   ___  _   _ ____
-           / ___||  _ \ / _ \| | | |  _ \
-           \___ \| |_) | | | | | | | |_) |
-            ___) |  _ <| |_| | |_| |  _ <
-           |____/|_| \_\\___/ \___/|_| \_\
-
-                 S R O U R   N E T W O R K
-          EOF
-          cat > openwrt/files/etc/srour-version <<'EOF'
-          SROUR firmware for KT-708 / Mercury KM08-708H
-          Base: OpenWrt 25.12.7 (ramips/mt7621)
-          EOF
-          cat > openwrt/files/etc/uci-defaults/99-srour <<'EOF'
-          #!/bin/sh
-          [ -f /etc/config/system ] || touch /etc/config/system
-          uci -q get system.@system[0] >/dev/null 2>&1 || uci -q add system system
-          uci -q set system.@system[0].hostname='SROUR-AP'
-          uci -q set system.@system[0].timezone='EET-2'
-          uci -q set system.@system[0].zonename='Africa/Cairo'
-          uci -q set system.@system[0].description='SROUR KT-708'
-          uci -q commit system
-          exit 0
-          EOF
-          chmod +x openwrt/files/etc/uci-defaults/99-srour
+          test -f files/etc/srour-radius/payload.tar.gz || { echo "::error::radius payload missing from the tree"; exit 1; }
+          test -x files/www/cgi-bin/srour-run || { echo "::error::srour-run missing"; exit 1; }
+          mkdir -p openwrt/files
+          cp -a files/. openwrt/files/
           find openwrt/files -type f | sort
+          sha256sum openwrt/files/etc/srour-radius/payload.tar.gz
 
       - name: Install package feeds (needed for LuCI)
         run: |
           set -euo pipefail
           cd openwrt
-          ./scripts/feeds update -a
+          ./scripts/feeds update -a || { echo "feeds update failed, retrying once"; sleep 10; ./scripts/feeds update -a; }
           ./scripts/feeds install -a
 
       - name: Configure
@@ -125,6 +119,9 @@ jobs:
           CONFIG_TARGET_ramips_mt7621_DEVICE_mercury_km08-708h=y
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-mod-admin-full=y
+          CONFIG_PACKAGE_luci-app-firewall=y
+          CONFIG_PACKAGE_luci-i18n-base-ar=y
+          CONFIG_PACKAGE_luci-i18n-firewall-ar=y
           CONFIG_PACKAGE_uhttpd=y
           CFG
           make defconfig
@@ -136,18 +133,39 @@ jobs:
           cd openwrt
           make -j"$(nproc)" 2>&1 | tee build.log
 
-      - name: Checksums
+      - name: Verify the image contents (web UI, network, DHCP, SROUR files)
         run: |
           set -euo pipefail
           cd openwrt/bin/targets/ramips/mt7621
           ls -lh
+          TAR=$(ls *sysupgrade.bin | head -1)
+          rm -rf /tmp/img && mkdir -p /tmp/img
+          tar -xf "$TAR" -C /tmp/img
+          ROOT=$(find /tmp/img -type f -name root | head -1)
+          echo "rootfs: $ROOT ($(stat -c%s "$ROOT") bytes)"
+          unsquashfs -l "$ROOT" > /tmp/rootlist.txt
+          for f in usr/sbin/uhttpd etc/init.d/uhttpd etc/config/dhcp etc/init.d/firewall \
+                   www/index.html etc/uci-defaults/99-srour etc/uci-defaults/99-srour-radius \
+                   etc/srour-radius/payload.tar.gz etc/init.d/srour-radius etc/rc.local \
+                   www/cgi-bin/srour-run etc/board.d/02_network etc/banner etc/srour-version \
+                   root/srour-ap-mode.sh root/srour-router-mode.sh; do
+            if ! grep -qx "squashfs-root/$f" /tmp/rootlist.txt; then echo "::error::missing in image: $f"; exit 1; fi
+          done
+          grep -q 'squashfs-root/www/luci-static' /tmp/rootlist.txt || { echo "::error::LuCI static files missing"; exit 1; }
+          grep -q 'squashfs-root/etc/init.d/wpad' /tmp/rootlist.txt || { echo "::error::wireless stack missing"; exit 1; }
+          echo "image contents verified"
+
+      - name: Checksums
+        run: |
+          set -euo pipefail
+          cd openwrt/bin/targets/ramips/mt7621
           sha256sum *factory.bin *sysupgrade.bin > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:
-          name: srour-kt708-v25.12.7-r3
+          name: srour-kt708-v25.12.7-r7
           path: |
             openwrt/bin/targets/ramips/mt7621/*factory.bin
             openwrt/bin/targets/ramips/mt7621/*sysupgrade.bin

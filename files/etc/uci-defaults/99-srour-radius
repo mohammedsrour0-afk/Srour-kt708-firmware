@@ -1,0 +1,29 @@
+#!/bin/sh
+# SROUR RADIUS: enable our own service and open its ports on the LAN only.
+# The payload ships in the image at /etc/srour-radius/payload.tar.gz and is
+# unpacked into RAM (/tmp/srour) at every boot by /etc/rc.local.
+
+DATA_DIR=/etc/srour-radius
+[ -f "$DATA_DIR/payload.tar.gz" ] || exit 0
+
+mkdir -p "$DATA_DIR"
+chmod 700 "$DATA_DIR"
+
+if [ -x /etc/init.d/srour-radius ]; then
+	/etc/init.d/srour-radius enable
+	/etc/init.d/srour-radius start
+fi
+
+if ! uci show firewall 2>/dev/null | grep -q "srour_radius"; then
+	uci add firewall rule >/dev/null
+	uci set firewall.@rule[-1].name='srour-radius'
+	uci set firewall.@rule[-1].src='lan'
+	uci set firewall.@rule[-1].proto='tcp udp'
+	uci set firewall.@rule[-1].dest_port='8088 1812 1813 3799'
+	uci set firewall.@rule[-1].target='ACCEPT'
+	uci commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+fi
+
+logger -t srour-radius "installed: panel on http://$(uci get network.lan.ipaddr 2>/dev/null || echo 192.168.1.20):8088"
+exit 0
