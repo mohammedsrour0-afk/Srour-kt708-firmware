@@ -164,6 +164,18 @@ jobs:
           grep -q 'squashfs-root/www/luci-static' /tmp/rootlist.txt || { echo "::error::LuCI static files missing"; exit 1; }
           grep -q 'squashfs-root/etc/init.d/wpad' /tmp/rootlist.txt || { echo "::error::wireless stack missing"; exit 1; }
           grep -q 'squashfs-root/usr/lib/lua/luci/i18n/base.ar.lmo' /tmp/rootlist.txt || { echo "::error::Arabic LuCI translation missing"; exit 1; }
+
+          # the RADIUS payload must be the licensed v26 build, with Mohammed's key in it
+          rm -rf /tmp/rootfs && unsquashfs -q -d /tmp/rootfs "$ROOT" etc/srour-radius/payload.tar.gz > /dev/null
+          PAY=/tmp/rootfs/etc/srour-radius/payload.tar.gz
+          GOT=$(sha256sum "$PAY" | cut -d' ' -f1)
+          echo "payload sha256: $GOT"
+          [ "$GOT" = "c2950ca8b050570a8099d4d526cb8994a07db7c71f63ac253f850616297ffff6" ] || { echo "::error::radius payload is not the v26 build"; exit 1; }
+          tar -xzOf "$PAY" ./srour/license_pub.py > /tmp/lic.py
+          grep -q '338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2' /tmp/lic.py || { echo "::error::licence public key mismatch inside the payload"; exit 1; }
+          KEYID=$(python3 -c "import hashlib;print(hashlib.sha512(bytes.fromhex('338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2')).hexdigest()[:8].upper())")
+          echo "licence key id: $KEYID"
+          [ "$KEYID" = "48AB719F" ] || { echo "::error::licence key id is not 48AB719F"; exit 1; }
           echo "image contents verified"
 
       - name: Checksums
