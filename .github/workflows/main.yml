@@ -96,10 +96,16 @@ jobs:
         run: |
           set -euo pipefail
           test -f files/etc/srour-radius/payload.tar.gz || { echo "::error::radius payload missing from the tree"; exit 1; }
-          test -x files/www/cgi-bin/srour-run || { echo "::error::srour-run missing"; exit 1; }
+          test -f files/www/cgi-bin/srour-run || { echo "::error::srour-run missing from the tree"; exit 1; }
           mkdir -p openwrt/files
           cp -a files/. openwrt/files/
-          find openwrt/files -type f | sort
+          # the bits must be right whatever mode the files were committed with
+          chmod 755 openwrt/files/etc/init.d/srour-radius openwrt/files/etc/rc.local \
+                    openwrt/files/www/cgi-bin/srour-run openwrt/files/www/cgi-bin/srour-diag \
+                    openwrt/files/root/srour-ap-mode.sh openwrt/files/root/srour-router-mode.sh \
+                    openwrt/files/etc/uci-defaults/99-srour openwrt/files/etc/uci-defaults/99-srour-radius
+          test -x openwrt/files/www/cgi-bin/srour-run || { echo "::error::cgi helper is not executable"; exit 1; }
+          find openwrt/files -type f -printf '%M %p\n' | sort -k2
           sha256sum openwrt/files/etc/srour-radius/payload.tar.gz
 
       - name: Install package feeds (needed for LuCI)
