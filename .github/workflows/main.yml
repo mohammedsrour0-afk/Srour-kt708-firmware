@@ -93,6 +93,10 @@ jobs:
           grep -n -A2 'mercury,km08-708h' target/linux/ramips/mt7621/base-files/etc/board.d/02_network
 
       - name: Copy the SROUR overlay into the image
+        env:
+          # Public key only: offline Ed25519 licence checks run on the router.
+          # The private key never leaves Mohammed's phone and is not in this repo.
+          SROUR_LICENSE_PUB: '338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2'
         run: |
           set -euo pipefail
           test -f files/etc/srour-radius/payload.tar.gz || { echo "::error::radius payload missing from the tree"; exit 1; }
@@ -153,6 +157,7 @@ jobs:
                    www/index.html etc/uci-defaults/99-srour etc/uci-defaults/99-srour-radius \
                    etc/srour-radius/payload.tar.gz etc/init.d/srour-radius etc/rc.local \
                    www/cgi-bin/srour-run etc/board.d/02_network etc/banner etc/srour-version \
+                   etc/sysupgrade.conf \
                    root/srour-ap-mode.sh root/srour-router-mode.sh; do
             if ! grep -qx "squashfs-root/$f" /tmp/rootlist.txt; then echo "::error::missing in image: $f"; exit 1; fi
           done
