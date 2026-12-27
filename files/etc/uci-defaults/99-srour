@@ -25,6 +25,10 @@ uci -q set dhcp.lan.limit='50'
 uci -q set dhcp.lan.leasetime='12h'
 uci -q commit dhcp
 
+# LuCI in Arabic when the translation is present
+uci -q set luci.main.lang='ar'
+uci -q commit luci 2>/dev/null || true
+
 # Wi-Fi: SSID "SROUR" and a random password written to /etc/srour-wifi.txt
 # (read it over SSH, or change it from LuCI -> Network -> Wireless).
 wifi config >/dev/null 2>&1 || true

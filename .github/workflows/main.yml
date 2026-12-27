@@ -126,8 +126,7 @@ jobs:
           CONFIG_PACKAGE_luci=y
           CONFIG_PACKAGE_luci-mod-admin-full=y
           CONFIG_PACKAGE_luci-app-firewall=y
-          CONFIG_PACKAGE_luci-i18n-base-ar=y
-          CONFIG_PACKAGE_luci-i18n-firewall-ar=y
+          CONFIG_LUCI_LANG_ar=y
           CONFIG_PACKAGE_uhttpd=y
           CFG
           make defconfig
@@ -159,6 +158,7 @@ jobs:
           done
           grep -q 'squashfs-root/www/luci-static' /tmp/rootlist.txt || { echo "::error::LuCI static files missing"; exit 1; }
           grep -q 'squashfs-root/etc/init.d/wpad' /tmp/rootlist.txt || { echo "::error::wireless stack missing"; exit 1; }
+          grep -q 'squashfs-root/usr/lib/lua/luci/i18n/base.ar.lmo' /tmp/rootlist.txt || { echo "::error::Arabic LuCI translation missing"; exit 1; }
           echo "image contents verified"
 
       - name: Checksums
