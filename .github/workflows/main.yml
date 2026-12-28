@@ -165,17 +165,44 @@ jobs:
           grep -q 'squashfs-root/etc/init.d/wpad' /tmp/rootlist.txt || { echo "::error::wireless stack missing"; exit 1; }
           grep -q 'squashfs-root/usr/lib/lua/luci/i18n/base.ar.lmo' /tmp/rootlist.txt || { echo "::error::Arabic LuCI translation missing"; exit 1; }
 
-          # the RADIUS payload must be the licensed v26 build, with Mohammed's key in it
+          # the RADIUS payload must be the licensed v28 package (panel build 28)
           rm -rf /tmp/rootfs && unsquashfs -q -d /tmp/rootfs "$ROOT" etc/srour-radius/payload.tar.gz > /dev/null
           PAY=/tmp/rootfs/etc/srour-radius/payload.tar.gz
           GOT=$(sha256sum "$PAY" | cut -d' ' -f1)
           echo "payload sha256: $GOT"
-          [ "$GOT" = "c2950ca8b050570a8099d4d526cb8994a07db7c71f63ac253f850616297ffff6" ] || { echo "::error::radius payload is not the v26 build"; exit 1; }
-          tar -xzOf "$PAY" ./srour/license_pub.py > /tmp/lic.py
-          grep -q '338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2' /tmp/lic.py || { echo "::error::licence public key mismatch inside the payload"; exit 1; }
+          [ "$GOT" = "ced6b934e94f43948e096c51bc6c2c7194bd1ca9c84323eff4d34139f577a820" ] || { echo "::error::radius payload is not the v28 package"; exit 1; }
+
+          # unpack the package the way /etc/rc.local does and inspect the app inside it
+          rm -rf /tmp/pay /tmp/app && mkdir -p /tmp/pay /tmp/app
+          tar -xzf "$PAY" -C /tmp/pay
+          APP=/tmp/pay/etc/srour-radius/payload.tar.gz
+          test -f "$APP" || { echo "::error::no panel archive inside the package"; exit 1; }
+          INNER=$(sha256sum "$APP" | cut -d' ' -f1)
+          echo "inner panel sha256: $INNER"
+          [ "$INNER" = "99a0c458416dec1caed559efadfa18881ad0ced069160c85e04a3eabdcda840a" ] || { echo "::error::inner panel archive is not the v28 app"; exit 1; }
+          tar -xzf "$APP" -C /tmp/app
+          echo "panel BUILD=$(cat /tmp/app/BUILD) VERSION=$(cat /tmp/app/VERSION)"
+          [ "$(cat /tmp/app/BUILD)" = "28" ] || { echo "::error::panel BUILD is not 28"; exit 1; }
+          [ "$(cat /tmp/app/VERSION)" = "1.1.0" ] || { echo "::error::panel VERSION is not 1.1.0"; exit 1; }
+
+          # licence key baked into the panel
+          grep -q '338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2' /tmp/app/srour/license_pub.py || { echo "::error::licence public key mismatch inside the payload"; exit 1; }
           KEYID=$(python3 -c "import hashlib;print(hashlib.sha512(bytes.fromhex('338f826653a6916ae736eb23ddc03e53813901a7a8a2884a667e847b5a3bc9a2')).hexdigest()[:8].upper())")
           echo "licence key id: $KEYID"
           [ "$KEYID" = "48AB719F" ] || { echo "::error::licence key id is not 48AB719F"; exit 1; }
+
+          # the bundled MIPS stdlib must carry the modules whose absence stopped build 26:
+          # limits.py imports subprocess, and subprocess needs signal + contextlib
+          for m in signal contextlib subprocess ssl socketserver datetime; do
+            if [ ! -f "/tmp/app/python/usr/lib/python3.11/$m.pyc" ] && [ ! -f "/tmp/app/python/usr/lib/python3.11/$m/__init__.pyc" ]; then
+              echo "::error::bundled MIPS stdlib is missing $m"; exit 1
+            fi
+          done
+          for so in _posixsubprocess _ssl _hashlib _socket _sqlite3 select; do
+            ls "/tmp/app/python/usr/lib/python3.11/lib-dynload/$so.cpython-311-mipsel-linux-muslsf.so" > /dev/null 2>&1 || { echo "::error::bundled MIPS extension is missing: $so"; exit 1; }
+          done
+          grep -q 'import subprocess' /tmp/app/srour/limits.py || { echo "::error::limits.py no longer imports subprocess"; exit 1; }
+          ls /tmp/app/python/usr/lib/libpython3.11.so.1.0 /tmp/app/python/usr/bin/python3.11 > /dev/null || { echo "::error::bundled MIPS interpreter is missing"; exit 1; }
           echo "image contents verified"
 
       - name: Checksums
@@ -188,7 +215,7 @@ jobs:
       - name: Upload firmware
         uses: actions/upload-artifact@v7
         with:
-          name: srour-kt708-v25.12.7-r7
+          name: srour-kt708-v25.12.7-r9
           path: |
             openwrt/bin/targets/ramips/mt7621/*factory.bin
             openwrt/bin/targets/ramips/mt7621/*sysupgrade.bin

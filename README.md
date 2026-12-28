@@ -13,7 +13,7 @@
 | هوية SROUR: بانر، اسم الجهاز، التوقيت | `files/etc/banner`, `files/etc/uci-defaults/99-srour` |
 | LAN جاهز على 192.168.1.20 + سيرفر DHCP (150–199) | `files/etc/uci-defaults/99-srour` |
 | واي فاي باسم SROUR وباسورد عشوائي في `/etc/srour-wifi.txt` | نفس الملف |
-| **SROUR RADIUS + لوحة الهوت سبوت** (v26 / build 26): ترخيص أوفلاين، HTTPS على 8443، حدود لكل جهاز، تبويب الضيوف، قوالب سرعات، ١٢ تصميم دخول | `files/etc/srour-radius/payload.tar.gz` |
+| **SROUR RADIUS + لوحة الهوت سبوت** (v28 / build 28): ترخيص أوفلاين، HTTPS على 8443، حدود لكل جهاز، تبويب الضيوف، قوالب سرعات، ١٢ تصميم دخول | `files/etc/srour-radius/payload.tar.gz` |
 | بيانات اللوحة والترخيص بتفضل بعد تحديث الفيرموير | `files/etc/sysupgrade.conf` |
 | سكربتات تحويل الجهاز لوضع أكسس/راوتر | `files/root/srour-ap-mode.sh`, `files/root/srour-router-mode.sh` |
 
