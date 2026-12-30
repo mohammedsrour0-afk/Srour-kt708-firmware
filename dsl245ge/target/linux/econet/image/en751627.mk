@@ -1,0 +1,26 @@
+TRX_ENDIAN := be
+
+define Device/zyxel_ex3301-t0
+  DEVICE_VENDOR := Zyxel
+  DEVICE_MODEL := EX3301-T0
+  DEVICE_DTS := en751627_zyxel_ex3301-t0
+  IMAGES := tclinux.trx
+  IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
+  DEVICE_PACKAGES := kmod-usb3 kmod-mt7915e kmod-mt7915-firmware
+endef
+TARGET_DEVICES += zyxel_ex3301-t0
+
+# D-Link DSL-245GE R1 - EcoNet EN7516, SPI-NAND, MT7530-integrated switch.
+# تجريبي: محتاج سيريال كونسول، ومفيش وايفاي ولا DSL.
+define Device/dlink_dsl-245ge
+  DEVICE_VENDOR := D-Link
+  DEVICE_MODEL := DSL-245GE
+  DEVICE_DTS := en751627_dlink_dsl-245ge
+  IMAGES := tclinux.trx dlink_enc.bin
+  IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
+  IMAGE/dlink_enc.bin := append-kernel | lzma | tclinux-trx | dlink-enc
+  DEVICE_PACKAGES := kmod-usb3
+  TRX_MODEL := DSL-245GE
+  TRX_LOADADDR := 0x80002000
+endef
+TARGET_DEVICES += dlink_dsl-245ge

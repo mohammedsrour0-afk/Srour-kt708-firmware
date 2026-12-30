@@ -1,0 +1,75 @@
+name: dsl245ge-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      make_release:
+        description: 'create a release with the images'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /usr/local/share/boost "$AGENT_TOOLSDIRECTORY" || true
+          df -h /
+
+      - name: clone openwrt
+        run: |
+          git clone --depth 1 https://github.com/openwrt/openwrt.git openwrt
+          cd openwrt
+          echo "OPENWRT_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          git log -1 --format='%H %ci %s'
+
+      - name: apply board files
+        run: |
+          cp -r dsl245ge/target/. openwrt/target/
+          cp dsl245ge/scripts/dlink-enc.py openwrt/scripts/
+          chmod +x openwrt/scripts/dlink-enc.py
+
+      - name: configure
+        run: |
+          cd openwrt
+          printf '%s\n' \
+            'CONFIG_TARGET_econet=y' \
+            'CONFIG_TARGET_econet_en751627=y' \
+            'CONFIG_TARGET_econet_en751627_DEVICE_dlink_dsl-245ge=y' > .config
+          make defconfig
+          grep -E 'CONFIG_TARGET_econet|DEVICE_dlink' .config
+
+      - name: build
+        run: |
+          cd openwrt
+          make -j"$(nproc)" download || true
+          make -j"$(nproc)" V=s 2>&1 | tee build.log
+
+      - name: collect images
+        run: |
+          mkdir -p out
+          find openwrt/bin/targets -type f \( -name '*.trx' -o -name '*.bin' \
+            -o -name '*.manifest' -o -name 'sha256sums' \) -exec cp {} out/ \;
+          ls -l out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsl245ge-images
+          path: out/
+          if-no-files-found: error
+
+      - name: release
+        if: github.event.inputs.make_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="dsl245ge-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" out/* --title "DSL-245GE experimental $TAG" \
+            --notes "experimental image from OpenWrt main ($OPENWRT_COMMIT). not tested on hardware; no wifi, no DSL modem."
