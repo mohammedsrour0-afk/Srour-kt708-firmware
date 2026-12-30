@@ -101,3 +101,4 @@ docs/hardware.md                                       تقرير تفكيك ا�
 - OpenWrt main: `target/linux/econet` (الـsubtarget `en751627` وDTS جهاز Zyxel EX3301-T0)
 - أداة فك تشفير D-Link HDR4: <https://gist.github.com/HexF/81f027aeaa250f38e7a1f8740ab3d1e6>
 - فورمات الحاوية `2RDH`: <https://github.com/q3k/vraytekdigor>
+trigger
