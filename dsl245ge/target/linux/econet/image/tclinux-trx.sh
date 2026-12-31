@@ -10,7 +10,15 @@ set -e
 #       slot B. By including the padding in the length, the kernel length is
 #       always the same, and the LZMA decompressor stops when it's done anyway.
 #       See: https://econet-linux.pkt.wiki/en/bootloader#a-length-bug
-PAD_ROOTFS_OFFSET_TO=$((4 * 1024 * 1024))
+#
+# D-Link DSL-245GE: the vendor image keeps the kernel unpadded and the bootloader
+# reads the kernel length from slot A even when booting slot B, so both slots
+# must report the SAME length. Stock slot A kernel length is 0x3e60ee (4,087,022),
+# which is also where rootfs starts in the vendor's own mtd table. Padding to
+# exactly that value keeps slot B bootable and puts rootfs at the stock offset.
+# Our kernel is ~3.37 MB, so there is ~700 KB of headroom (the check below fails
+# the build if it is ever exceeded).
+PAD_ROOTFS_OFFSET_TO=$((0x3E60EE))
 
 # Constant
 HDRLEN=256
