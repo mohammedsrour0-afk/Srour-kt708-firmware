@@ -39,32 +39,32 @@
 		compatible = "gpio-leds";
 
 		/* [VERIFIED] userfs/led.conf في فيرموير D-Link */
-		led-dsl: dsl {
+		led_dsl: dsl {
 			label = "green:dsl";
 			gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-internet-red: internet-red {
+		led_internet_red: internet-red {
 			label = "red:internet";
 			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-internet-green: internet-green {
+		led_internet_green: internet-green {
 			label = "green:internet";
 			gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-wps: wps {
+		led_wps: wps {
 			label = "green:wps";
 			gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-power: power {
+		led_power: power {
 			label = "green:power";
 			gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
 		};
 
-		led-usb: usb {
+		led_usb: usb {
 			label = "green:usb";
 			gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>;
 		};
