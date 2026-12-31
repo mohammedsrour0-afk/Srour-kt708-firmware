@@ -16,6 +16,17 @@
 >   الـEEPROM مش معروف).
 > - **فيه احتمال يقفل الجهاز** (brick) وترجع تحتاج مبرمج فلاش خارجي.
 
+## حالة البيلد
+
+**الصورة اتبنت فعلاً** من OpenWrt main (commit `396cb99`) في GitHub Actions — كل الخطوات نجحت.
+
+- الـrelease: <https://github.com/mohammedsrour0-afk/srour-kt708-firmware/releases/tag/dsl245ge-experimental-20261231>
+- الـrun: <https://github.com/mohammedsrour0-afk/Srour-kt708-firmware/actions/runs/52869970315>
+
+التحقق: صورة `tclinux.trx` هيدرها `2RDH` وموديلها `DSL-245GE` وloadaddr `0x80002000`، الكيرنل lzma بيفك صح، والروت فس squashfs سليم. وصورة `dlink_enc.bin` هيدرها `4RDH` وCRC مطابق، وبعد فك تشفيرها طلعت **نفس حمولة** الصورة العادية بايت ببايت.
+
+**لسه متجرّبتش على جهاز.**
+
 ## إيه اللي متأكد منه
 
 كل الأرقام دي طلعت من فك تشفير فيرموير D-Link الأصلي (AU 1.01) نفسه، مش من تخمين:
