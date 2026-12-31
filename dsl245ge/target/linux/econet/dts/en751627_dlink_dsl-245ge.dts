@@ -28,7 +28,13 @@
 	chosen {
 		/* [VERIFIED] /usr/etc/inittab: getty -L ttyS0 115200 */
 		stdout-path = "/serial@1fbf0000:115200";
-		bootargs = "console=ttyS0,115200";
+		/*
+		 * لازم root= صريح: الكيرنل متبني بـMIPS_CMDLINE_FROM_DTB،
+		 * يعني بياخد الـcmdline من هنا ومش بياخده من البووت لودر.
+		 * من غيره الكيرنل بيعمل panic وهو بيدوّر على روت فس.
+		 * mtdblock3 = البارتشن "rootfs" في السلو B (الترتيب تحت).
+		 */
+		bootargs = "console=ttyS0,115200 root=/dev/mtdblock3 rootfstype=squashfs rootwait";
 	};
 
 	leds {
@@ -108,8 +114,10 @@
 		#size-cells = <1>;
 
 		/*
-		 * [VERIFIED] الجدول الحقيقي من mtd على الجهاز نفسه (سيريال كونسول).
-		 * السلوين 25 ميجا بالظبط، والكيرنل 0x3e60ee بايت في الاتنين.
+		 * [VERIFIED] الجدول الحقيقي من mtd على الجهاز.
+		 * الصورة بتتحط في السلو B (tclinux_slave)، فالمجموعة النشطة
+		 * هنا هي السلو B. السلو A (فيرموير D-Link) مش معلَن هنا خالص
+		 * عشان ما حدش يلمسه بالغلط.
 		 */
 		partition@0 {
 			label = "bootloader";
@@ -123,31 +131,21 @@
 			read-only;
 		};
 
-		/* السلو A — الفيرموير الأصلي. بيتقرا بس. */
-		partition@80000 {
-			label = "kernel";
-			reg = <0x80000 0x3e60ee>;
-			read-only;
-		};
-
-		partition@4660ee {
-			label = "rootfs";
-			reg = <0x4660ee 0xd90000>;
-			linux,rootfs;
-			read-only;
-		};
-
-		/* السلو B — ده اللي OpenWrt بيتكتب فيه */
+		/* kernel_slave — بداية السلو B */
 		partition@1980000 {
-			label = "kernel_slave";
+			label = "kernel";
 			reg = <0x1980000 0x3e60ee>;
 			read-only;
 		};
 
+		/*
+		 * rootfs_slave — مش read-only عشان mtdsplit يقدر يعمل
+		 * rootfs_data بعده (الـoverlay).
+		 */
 		partition@1d660ee {
-			label = "rootfs_slave";
+			label = "rootfs";
 			reg = <0x1d660ee 0xd90000>;
-			read-only;
+			linux,rootfs;
 		};
 
 		partition@ea80000 {

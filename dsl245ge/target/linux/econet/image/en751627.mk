@@ -19,7 +19,7 @@ define Device/dlink_dsl-245ge
   IMAGES := tclinux.trx dlink_enc.bin
   IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
   IMAGE/dlink_enc.bin := append-kernel | lzma | tclinux-trx | dlink-enc
-  DEVICE_PACKAGES := kmod-usb3
+  DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar
   TRX_MODEL := DSL-245GE
   TRX_LOADADDR := 0x80002000
 endef
