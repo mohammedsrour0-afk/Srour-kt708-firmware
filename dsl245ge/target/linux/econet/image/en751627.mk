@@ -24,3 +24,18 @@ define Device/dlink_dsl-245ge
   TRX_LOADADDR := 0x80002000
 endef
 TARGET_DEVICES += dlink_dsl-245ge
+
+# نفس الجهاز بس بمجموعة بارتشنات السلو A (0x80000). بتتبني عشان لو
+# صفحة الريكفري في البووت لودر بتكتب الفيرموير الرئيسي، تبقى الصورة
+# المناسبة جاهزة — ولو كتبتها في السلو B تفشل من غير ضرر.
+define Device/dlink_dsl-245ge-slota
+  DEVICE_VENDOR := D-Link
+  DEVICE_MODEL := DSL-245GE (slot A)
+  DEVICE_DTS := en751627_dlink_dsl-245ge-slota
+  IMAGES := tclinux.trx
+  IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
+  DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar
+  TRX_MODEL := DSL-245GE
+  TRX_LOADADDR := 0x80002000
+endef
+TARGET_DEVICES += dlink_dsl-245ge-slota

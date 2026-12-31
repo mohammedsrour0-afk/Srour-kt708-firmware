@@ -45,7 +45,8 @@ jobs:
           printf '%s\n' \
             'CONFIG_TARGET_econet=y' \
             'CONFIG_TARGET_econet_en751627=y' \
-            'CONFIG_TARGET_econet_en751627_DEVICE_dlink_dsl-245ge=y' > .config
+            'CONFIG_TARGET_econet_en751627_DEVICE_dlink_dsl-245ge=y' \
+            'CONFIG_TARGET_econet_en751627_DEVICE_dlink_dsl-245ge-slota=y' > .config
           make defconfig
           grep -E 'CONFIG_TARGET_econet|DEVICE_dlink' .config
 

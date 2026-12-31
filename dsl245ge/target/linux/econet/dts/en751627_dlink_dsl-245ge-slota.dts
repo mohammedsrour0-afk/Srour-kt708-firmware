@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+/*
+ * D-Link DSL-245GE (R1) — VDSL2/ADSL2+ AC1200 router
+ * SoC: EcoNet EN7516 (EN751627 family, MIPS 1004Kc)
+ *
+ * كل الأرقام اللي تحت متعلّمة إما [VERIFIED] (طلعت من فيرموير D-Link نفسه)
+ * أو [UNVERIFIED] (تقدير محتاج يتأكد من السيريال كونسول على الجهاز).
+ * التفاصيل في docs/hardware.md
+ */
+
+/dts-v1/;
+
+#include "en751627.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	model = "D-Link DSL-245GE (slot A)";
+	compatible = "dlink,dsl-245ge", "econet,en751627";
+
+	/* [VERIFIED] سيريال البووت لودر: DDR3 256MB، ddr-1333 */
+	memory@0 {
+		device_type = "memory";
+		reg = <0x00000000 0x10000000>;
+	};
+
+	chosen {
+		/* [VERIFIED] /usr/etc/inittab: getty -L ttyS0 115200 */
+		stdout-path = "/serial@1fbf0000:115200";
+		/*
+		 * لازم root= صريح: الكيرنل متبني بـMIPS_CMDLINE_FROM_DTB،
+		 * يعني بياخد الـcmdline من هنا ومش بياخده من البووت لودر.
+		 * من غيره الكيرنل بيعمل panic وهو بيدوّر على روت فس.
+		 * mtdblock3 = البارتشن "rootfs" في السلو B (الترتيب تحت).
+		 */
+		bootargs = "console=ttyS0,115200 root=/dev/mtdblock3 rootfstype=squashfs rootwait";
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/* [VERIFIED] userfs/led.conf في فيرموير D-Link */
+		led_dsl: dsl {
+			label = "green:dsl";
+			gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_internet_red: internet-red {
+			label = "red:internet";
+			gpios = <&gpio0 4 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_internet_green: internet-green {
+			label = "green:internet";
+			gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_wps: wps {
+			label = "green:wps";
+			gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_power: power {
+			label = "green:power";
+			gpios = <&gpio0 8 GPIO_ACTIVE_HIGH>;
+		};
+
+		led_usb: usb {
+			label = "green:usb";
+			gpios = <&gpio0 11 GPIO_ACTIVE_HIGH>;
+		};
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		/*
+		 * [UNVERIFIED] الأزرار في led.conf مكتوبة كـ "input" بـGPIO 0/28/26.
+		 * polarity (active low/high) محتاجة تتأكد بالأفوميتر أو بالسيريال.
+		 */
+		key-reset {
+			label = "reset";
+			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+		};
+
+		key-wlan {
+			label = "wlan";
+			gpios = <&gpio0 28 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RFKILL>;
+		};
+
+		key-wps {
+			label = "wps";
+			gpios = <&gpio0 26 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+		};
+	};
+};
+
+&nand {
+	status = "okay";
+	econet,bmt;
+
+	/*
+	 * [VERIFIED] الأسماء من userfs/profile.cfg في فيرموير D-Link:
+	 *   TCSUPPORT_NAND_FLASH=y, TCSUPPORT_NAND_BMT=y
+	 *   TCSUPPORT_PARTITIONS_CMDLINE_STR="25m[tclinux],25m[tclinux_slave]"
+	 */
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		/*
+		 * [VERIFIED] نفس جدول mtd بتاع الجهاز، بس المجموعة النشطة هنا
+		 * هي السلو A (0x80000) — النسخة دي للحالة اللي صفحة الريكفري
+		 * بتكتب فيها الفيرموير الرئيسي.
+		 * السلو B مش معلَن خالص.
+		 */
+		partition@0 {
+			label = "bootloader";
+			reg = <0x0 0x40000>;
+			read-only;
+		};
+
+		partition@40000 {
+			label = "romfile";
+			reg = <0x40000 0x40000>;
+			read-only;
+		};
+
+		partition@80000 {
+			label = "kernel";
+			reg = <0x80000 0x3e60ee>;
+			read-only;
+		};
+
+		partition@4660ee {
+			label = "rootfs";
+			reg = <0x4660ee 0xd90000>;
+			linux,rootfs;
+		};
+
+		partition@ea80000 {
+			label = "reservearea";
+			reg = <0xea80000 0x120000>;
+			read-only;
+		};
+	};
+};
+
+/*
+ * الواي فاي (MT7592 على 2.4 و MT7613E على 5) على PCIe.
+ * [UNVERIFIED] مكان كاليبريشن الـEEPROM مش معروف - مش هنفعّل الواي فاي
+ * لحد ما يتحدد، عشان نودي الجهاز لبووت نضيف بدل ما نعلّق الكيرنل.
+ */
+&pcie0 {
+	status = "okay";
+};
+
+&pcie1 {
+	status = "okay";
+};
