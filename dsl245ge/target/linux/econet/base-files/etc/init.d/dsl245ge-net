@@ -9,10 +9,18 @@ boot() {
 		uci set network.lan_dev.name='br-lan'
 		uci set network.lan_dev.type='bridge'
 	}
-	# لو سويتش MT7530 الداخلي طلع (lan1..lan4) نضيفهم للجسر،
-	# وإلا الجسر يفضل فاضي بـbridge_empty عشان الـLAN يقوم برضه
-	if [ -e /sys/class/net/lan1 ]; then
-		uci set network.lan_dev.ports='lan1 lan2 lan3 lan4'
+	# نجمّع أسماء بورتات السويتش اللي ظهرت فعلاً. DSA بيسمّيها
+	# lan0..lanN (مش lan1..lan4 زي ما كنا فاكرين) فمنخمّنش الأسماء:
+	# أي lanX موجود على النظام بيدخل الجسر، والباقي بيتساب.
+	ports=""
+	for p in lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7; do
+		[ -e "/sys/class/net/$p" ] && ports="$ports $p"
+	done
+	if [ -n "$ports" ]; then
+		uci -q delete network.lan_dev.ports
+		for p in $ports; do
+			uci add_list network.lan_dev.ports="$p"
+		done
 		uci set network.lan_dev.bridge_empty='0'
 	else
 		uci set network.lan_dev.bridge_empty='1'
