@@ -187,6 +187,8 @@
 		compatible = "mediatek,mt76";
 		reg = <0x0000 0 0 0 0>;
 		big-endian;
+		/* مؤقت: عنوان محلي ثابت لحد ما نلاقي عنوان المصنع في الفلاش */
+		mac-address = [02 00 00 00 00 01];
 	};
 };
 
@@ -197,5 +199,6 @@
 		compatible = "mediatek,mt76";
 		reg = <0x0000 0 0 0 0>;
 		big-endian;
+		mac-address = [02 00 00 00 00 02];
 	};
 };

@@ -20,7 +20,9 @@ define Device/dlink_dsl-245ge
   IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
   IMAGE/dlink_enc.bin := append-kernel | lzma | tclinux-trx | dlink-enc
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar \
-    kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware
+    kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware \
+    kmod-mt7663-firmware-ap kmod-mt7663-firmware-sta \
+    f2fs-tools kmod-fs-f2fs block-mount
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
@@ -38,7 +40,9 @@ define Device/dlink_dsl-245ge-slota
   IMAGES := tclinux.trx
   IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar \
-    kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware
+    kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware \
+    kmod-mt7663-firmware-ap kmod-mt7663-firmware-sta \
+    f2fs-tools kmod-fs-f2fs block-mount
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
