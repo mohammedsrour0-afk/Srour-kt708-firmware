@@ -57,22 +57,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          lb build 2>&1 | tee /tmp/lb-build.log | tail -60
+          lb build --verbose 2>&1 | tee /tmp/lb-build.log | tail -60
           chown -R "$(id -u):$(id -g)" . || true
           ls -lh live-image-amd64.hybrid.iso
 
       # Annotations are readable without a token, so the real error is echoed as
       # ::error:: lines instead of only living inside the step log.
-      - name: Show build log tail when something failed
+      - name: Show the error lines when something failed
         if: failure()
         shell: bash
         run: |
-          emit() {
-            echo "=== $1 ==="
-            while IFS= read -r line; do echo "::error::$line"; done < <(tail -40 "$2" 2>/dev/null || echo "no $2")
-          }
-          emit "lb build" /tmp/lb-build.log
-          emit "lb config" /tmp/lb-config.log
+          set +e
+          for f in /tmp/lb-build.log /tmp/lb-config.log; do
+            echo "=== $f (tail) ==="
+            tail -25 "$f" 2>/dev/null
+            echo "=== $f (error lines) ==="
+            grep -n -i -E '(^E:|error|failed|cannot|no such|not found|denied|missing|unable)' "$f" 2>/dev/null | tail -20
+          done
+          # annotations are readable without a token; surface the real cause
+          grep -h -i -E '(^E:|error|failed|cannot|no such|not found|denied|missing|unable)' /tmp/lb-build.log 2>/dev/null \
+            | tail -15 | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Boot the ISO and check the panel answers
         working-directory: live
