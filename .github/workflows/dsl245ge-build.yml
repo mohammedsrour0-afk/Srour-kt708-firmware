@@ -41,6 +41,9 @@ jobs:
           # الـwatchdog على EN751627: Timer5 في بلوك التايمر، ودرايفر airoha
           # موجود في اللينكس بس مش مفعّل لهدف econet
           echo 'CONFIG_AIROHA_WATCHDOG=y' >> openwrt/target/linux/econet/en751627/config-6.18
+          # mtdsplit لازم عشان يعمل rootfs_data (الـoverlay) بعد الروت فس
+          printf '%s\n' 'CONFIG_MTD_SPLIT=y' 'CONFIG_MTD_SPLIT_FIRMWARE=y' \
+            'CONFIG_MTD_SPLIT_SQUASHFS_ROOT=y' >> openwrt/target/linux/econet/en751627/config-6.18
 
       - name: feeds
         run: |

@@ -18,7 +18,13 @@ set -e
 # exactly that value keeps slot B bootable and puts rootfs at the stock offset.
 # Our kernel is ~3.37 MB, so there is ~700 KB of headroom (the check below fails
 # the build if it is ever exceeded).
-PAD_ROOTFS_OFFSET_TO=$((0x3E60EE))
+#
+# Rootfs must start on a 128 KiB erase-block boundary or mtdsplit_squashfs
+# refuses to split it and no rootfs_data/overlay is ever created.
+# tclinux base 0x80000 is already aligned, so header(0x100)+kernel must be
+# 0x3e0000: kernel_len = 0x3dff00, rootfs at flash 0x460000.
+# Still well under the stock kernel length (0x3e5fee), so slot B stays safe.
+PAD_ROOTFS_OFFSET_TO=$((0x3E0000))
 
 # Constant
 HDRLEN=256

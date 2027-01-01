@@ -112,12 +112,6 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
-		/*
-		 * [VERIFIED] الجدول الحقيقي من mtd على الجهاز.
-		 * الصورة بتتحط في السلو B (tclinux_slave)، فالمجموعة النشطة
-		 * هنا هي السلو B. السلو A (فيرموير D-Link) مش معلَن هنا خالص
-		 * عشان ما حدش يلمسه بالغلط.
-		 */
 		partition@0 {
 			label = "bootloader";
 			reg = <0x0 0x40000>;
@@ -130,27 +124,23 @@
 			read-only;
 		};
 
-		/* kernel_slave — بداية السلو B */
+		/*
+		 * الكيرنل محشوّ لحد 0x3e0000 عشان الروت فس يبدأ على حد
+		 * بلوك NAND (128 كيلو) — وده شرط mtdsplit عشان يعمل
+		 * rootfs_data. لو الرقم اتغيّر في tclinux-trx.sh لازم
+		 * يتغيّر هنا كمان.
+		 */
 		partition@1980000 {
 			label = "kernel";
-			reg = <0x1980000 0x3e60ee>;
+			reg = <0x1980000 0x3e0000>;
 			read-only;
 		};
 
-		/*
-		 * rootfs_slave — مش read-only عشان mtdsplit يقدر يعمل
-		 * rootfs_data بعده (الـoverlay).
-		 */
-		partition@1d660ee {
+		/* rootfs + rootfs_data (mtdsplit بيقسمهم لوحده) */
+		partition@1d80000 {
 			label = "rootfs";
-			reg = <0x1d660ee 0xd90000>;
+			reg = <0x1d80000 0x1500000>;
 			linux,rootfs;
-		};
-
-		/* overlay دائم — عشان الإعدادات تثبت بعد الريستارت */
-		partition@2b00000 {
-			label = "rootfs_data";
-			reg = <0x2b00000 0x780000>;
 		};
 
 		partition@ea80000 {

@@ -112,12 +112,6 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
-		/*
-		 * [VERIFIED] نفس جدول mtd بتاع الجهاز، بس المجموعة النشطة هنا
-		 * هي السلو A (0x80000) — النسخة دي للحالة اللي صفحة الريكفري
-		 * بتكتب فيها الفيرموير الرئيسي.
-		 * السلو B مش معلَن خالص.
-		 */
 		partition@0 {
 			label = "bootloader";
 			reg = <0x0 0x40000>;
@@ -130,22 +124,23 @@
 			read-only;
 		};
 
+		/*
+		 * الكيرنل محشوّ لحد 0x3e0000 عشان الروت فس يبدأ على حد
+		 * بلوك NAND (128 كيلو) — وده شرط mtdsplit عشان يعمل
+		 * rootfs_data. لو الرقم اتغيّر في tclinux-trx.sh لازم
+		 * يتغيّر هنا كمان.
+		 */
 		partition@80000 {
 			label = "kernel";
-			reg = <0x80000 0x3e60ee>;
+			reg = <0x80000 0x3e0000>;
 			read-only;
 		};
 
-		partition@4660ee {
+		/* rootfs + rootfs_data (mtdsplit بيقسمهم لوحده) */
+		partition@460000 {
 			label = "rootfs";
-			reg = <0x4660ee 0xd90000>;
+			reg = <0x460000 0x1520000>;
 			linux,rootfs;
-		};
-
-		/* overlay دائم — عشان الإعدادات تثبت بعد الريستارت */
-		partition@1200000 {
-			label = "rootfs_data";
-			reg = <0x1200000 0x780000>;
 		};
 
 		partition@ea80000 {
