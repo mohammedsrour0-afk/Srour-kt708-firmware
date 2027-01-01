@@ -1,0 +1,12 @@
+# Copyright © 2026 SROUR — SROUR OS 0.4.0-lab. All rights reserved.
+systemd
+openssl
+ca-certificates
+curl
+iproute2
+smartmontools
+mdadm
+e2fsprogs
+exfatprogs
+ntfs-3g
+parted

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Copyright © 2026 SROUR — SROUR OS 0.4.0-lab. All rights reserved.
+# Runs inside the chroot while the image is built.
+set -e
+install -d -m 0755 /srv/srour/shares /srv/srour/backups /srv/srour/restores \
+                   /srv/srour/apps /srv/srour/usb /srv/srour/storage /srv/srour/work
+install -d -m 0700 /var/lib/srourd
+install -d -m 0755 /etc/srour
+install -d -m 0750 /etc/srour/tls
+install -d -m 0755 /usr/local/share/doc/srour-os
+if [ -f /usr/local/bin/srourd ]; then
+  chmod 0755 /usr/local/bin/srourd
+  printf 'SROUR_LISTEN=0.0.0.0:8443\n' > /etc/srour/srourd.env
+  hostn="$(hostname -s 2>/dev/null || echo srour)"
+  openssl req -x509 -newkey rsa:2048 -sha256 -days 825 -nodes \
+    -keyout /etc/srour/tls/panel.key -out /etc/srour/tls/panel.crt \
+    -subj "/CN=${hostn}" -addext "subjectAltName=DNS:${hostn},DNS:localhost,IP:127.0.0.1" >/dev/null 2>&1 || true
+  chmod 0640 /etc/srour/tls/panel.key
+  systemctl enable srourd.service || true
+  systemctl enable srour-priv.socket || true
+fi
+echo "SROUR OS live image built at $(date -u +%Y-%m-%dT%H:%M:%SZ)" > /etc/srour/live-image

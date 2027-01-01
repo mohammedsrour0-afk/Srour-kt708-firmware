@@ -1,0 +1,79 @@
+# Copyright © 2026 SROUR — SROUR OS 0.4.0-lab. All rights reserved.
+# Builds the SROUR OS live ISO from the prebuilt .deb in deb/, boots it in QEMU,
+# checks that the panel answers over TLS, and uploads the ISO as an artifact.
+# This branch carries build inputs only: no application source.
+name: srour-os-iso
+
+on:
+  push:
+    branches: [srour-os-iso]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq live-build qemu-system-x86 ovmf curl xz-utils
+
+      - name: Stage the package into the live tree
+        run: |
+          set -e
+          DEB="$(ls deb/srour-os_*_amd64.deb | head -1)"
+          test -f "$DEB"
+          mkdir -p live/config/includes.chroot
+          dpkg-deb -x "$DEB" live/config/includes.chroot
+          mkdir -p live/config/includes.chroot/pool
+          cp "$DEB" live/config/includes.chroot/pool/
+          echo "staged $DEB"
+          find live/config/includes.chroot -maxdepth 4 -type f | head -20
+
+      - name: Build the ISO
+        working-directory: live
+        run: |
+          sudo lb clean --purge || true
+          sudo lb build 2>&1 | tee /tmp/lb-build.log | tail -40
+          sudo chown -R "$(id -u):$(id -g)" .
+          ls -lh live-image-amd64.hybrid.iso
+
+      - name: Boot the ISO and check the panel answers
+        working-directory: live
+        run: |
+          set -e
+          ISO="$PWD/live-image-amd64.hybrid.iso"
+          rm -f /tmp/serial.log
+          qemu-system-x86_64 -m 2048 -smp 2 -nographic -no-reboot \
+            -cdrom "$ISO" \
+            -netdev user,id=n0,hostfwd=tcp::18443-:8443 \
+            -device virtio-net-pci,netdev=n0 \
+            -serial file:/tmp/serial.log &
+          QPID=$!
+          ok=0
+          for i in $(seq 1 120); do
+            sleep 5
+            if curl -ks --max-time 5 https://127.0.0.1:18443/ | grep -q "SROUR"; then ok=1; break; fi
+            kill -0 $QPID 2>/dev/null || break
+          done
+          kill $QPID 2>/dev/null || true
+          tail -60 /tmp/serial.log || true
+          test "$ok" = 1
+          echo "SROUR OS live ISO booted and served the panel"
+
+      - name: Upload the ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: srour-os-iso
+          path: |
+            live/live-image-amd64.hybrid.iso
+            deb/*.deb
+            /tmp/serial.log
+            /tmp/lb-build.log
+          if-no-files-found: error
