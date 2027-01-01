@@ -1,37 +1,34 @@
 #!/bin/sh /etc/rc.common
-# D-Link DSL-245GE: يخلّي الـLAN يقوم من أول بووت، ويحط بورتات
-# السويتش اللي ظهرت فعلاً جوه الجسر.
+# D-Link DSL-245GE: الجسر والمنافذ جايين جاهزين في /etc/config/network.
+# السكربت ده بيتأكد إن بورتات السويتش اللي ظهرت فعلاً موجودة في الجسر،
+# وبيسجّل الحالة في /etc/srour-boot.log.
 START=19
 
+LOG=/etc/srour-boot.log
+log() { echo "net: $*" >> "$LOG" 2>/dev/null; }
+
 boot() {
-	# سكشن الجهاز اللي اسمه br-lan — سواء كان مسمّى (lan_dev) أو
-	# مجهول زي @device[0] اللي board.d بيعمله. منخمّنش الاسم.
-	dev=$(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)
-	if [ -z "$dev" ]; then
-		uci set network.lan_dev=device
-		uci set network.lan_dev.name='br-lan'
-		uci set network.lan_dev.type='bridge'
-		dev=lan_dev
-	fi
+	[ -f "$LOG" ] || : > "$LOG"
 
-	# eth0 (GMAC بتاع السويتش) + أي بورت DSA ظهر: lan0..lanN.
-	# DSA بيسمّي بورتاته lan0..lanN مش lan1..lan4.
-	ports=""
-	[ -e /sys/class/net/eth0 ] && ports="eth0"
-	for p in lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7; do
-		[ -e "/sys/class/net/$p" ] && ports="$ports $p"
+	have=""
+	for p in eth0 lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7 wan; do
+		[ -e "/sys/class/net/$p" ] && have="$have $p"
 	done
+	log "interfaces present:$have"
 
-	uci -q delete network.$dev.ports
-	if [ -n "$ports" ]; then
-		uci set network.$dev.ports="$ports"
-	else
-		uci set network.$dev.bridge_empty='1'
+	dev=$(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)
+	[ -n "$dev" ] || { log "FAILED: no br-lan device section"; return 0; }
+
+	cur=$(uci -q get "network.$dev.ports")
+	changed=0
+	for p in eth0 lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7; do
+		[ -e "/sys/class/net/$p" ] || continue
+		case " $cur " in *" $p "*) ;; *) uci add_list "network.$dev.ports=$p"; changed=1 ;; esac
+	done
+	if [ "$changed" = "1" ]; then
+		uci commit network
+		log "bridge ports updated to: $(uci -q get network.$dev.ports)"
 	fi
-
-	uci set network.lan.device='br-lan'
-	uci set network.lan.proto='static'
-	uci set network.lan.ipaddr='192.168.1.1'
-	uci set network.lan.netmask='255.255.255.0'
-	uci commit network
+	log "lan ip: $(uci -q get network.lan.ipaddr)"
+	exit 0
 }

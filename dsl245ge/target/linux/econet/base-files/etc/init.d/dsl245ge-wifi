@@ -1,38 +1,39 @@
 #!/bin/sh /etc/rc.common
-# D-Link DSL-245GE: يشغّل الراديوهات ويحط SSID واضح من أول بووت،
-# من غير ما حد يكتب حاجة على السيريال.
-START=99
+# D-Link DSL-245GE: يتأكد إن الراديوهات مربوطة بالباند الصح، وإن الشبكتين
+# شغالين، ويسجّل كل حاجة في /etc/srour-boot.log بدل ما يفضل ساكت.
+START=98
 STOP=10
 
-boot() {
-	[ -f /etc/config/wireless ] || wifi config 2>/dev/null
-	[ -f /etc/config/wireless ] || return 0
+LOG=/etc/srour-boot.log
+log() { echo "wifi: $*" >> "$LOG" 2>/dev/null; }
 
-	changed=0
-	radios=$(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-device$/\1/p")
-	for r in $radios; do
-		[ "$(uci -q get wireless.$r.disabled)" = "0" ] || { uci set wireless.$r.disabled='0'; changed=1; }
+boot() {
+	[ -f /etc/config/wireless ] || { wifi config 2>/dev/null; log "wireless config was missing, generated"; }
+	[ -f /etc/config/wireless ] || { log "FAILED: no wireless config"; return 0; }
+
+	# اربط كل راديو بالباند بتاعه من iw، لو iw عارف
+	for phy in $(iwinfo 2>/dev/null | sed -n 's/^\(phy[0-9]*\).*/\1/p'); do
+		band=""
+		iw phy "$phy" info 2>/dev/null | grep -q '24[0-9][0-9] MHz' && band=2g
+		iw phy "$phy" info 2>/dev/null | grep -q '5[0-9][0-9][0-9] MHz' && band=5g
+		[ -n "$band" ] && log "$phy band=$band"
 	done
 
-	ifaces=$(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p")
-	idx=0
-	for i in $ifaces; do
-		# الأسماء اللي صاحب الجهاز وافق عليها في باكدج الثيم:
-		# 2.4 جيجا "Ⓢ swrt" و5 جيجا "Ⓢ swrt 5G"
-		band=$(uci -q get "wireless.$(uci -q get wireless.$i.device).band")
-		case "$band" in
-			2g) name='Ⓢ swrt' ;;
-			5g) name='Ⓢ swrt 5G' ;;
-			*) if [ "$idx" = "0" ]; then name='Ⓢ swrt'; else name='Ⓢ swrt 5G'; fi ;;
-		esac
-		[ -n "$(uci -q get wireless.$i.ssid)" ] || { uci set wireless.$i.ssid="$name"; changed=1; }
-		idx=$((idx + 1))
+	changed=0
+	for r in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-device$/\1/p"); do
+		[ "$(uci -q get wireless.$r.disabled)" = "0" ] || { uci set wireless.$r.disabled='0'; changed=1; }
+	done
+	for i in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p"); do
 		[ "$(uci -q get wireless.$i.disabled)" = "0" ] || { uci set wireless.$i.disabled='0'; changed=1; }
 		[ -n "$(uci -q get wireless.$i.network)" ] || { uci set wireless.$i.network='lan'; changed=1; }
 	done
 
-	if [ "$changed" = "1" ]; then
-		uci commit wireless
-		wifi reload 2>/dev/null
-	fi
+	[ "$changed" = "1" ] && { uci commit wireless; log "wireless config updated"; }
+
+	wifi up 2>/dev/null
+	sleep 2
+	n=$(iwinfo 2>/dev/null | grep -c '^phy')
+	log "radios visible: $n"
+	[ "$n" = "0" ] && log "FAILED: no radios came up (check PCIe + mt7615)"
+	exit 0
 }

@@ -78,7 +78,7 @@ jobs:
           # overlay space -- pre-extracting it would cost 5 MB of flash.
           mkdir -p openwrt/files
           tar xzf dsl245ge/packages/srour-theme.tar.gz -C openwrt/files
-          tar xzf dsl245ge/packages/srour-radius-v41b.tar.gz -C openwrt/files
+          tar xzf dsl245ge/packages/srour-radius-v41c.tar.gz -C openwrt/files
           chmod 755 openwrt/files/etc/init.d/srour-theme \
             openwrt/files/etc/init.d/srour-radius \
             openwrt/files/etc/uci-defaults/* \
@@ -140,6 +140,35 @@ jobs:
           make -j"$(nproc)" download || true
           set -o pipefail
           make -j"$(nproc)" V=s 2>&1 | tee build.log
+
+      - name: inspect the built rootfs
+        run: |
+          # Everything below is read from the image that will be flashed, not
+          # from the build inputs. No device needed for any of it.
+          root=$(ls -d openwrt/build_dir/target-*/root-mips_24kc | head -1)
+          echo "== /etc/rc.d"; ls "$root/etc/rc.d" 2>/dev/null
+          echo "== /etc/config"; ls "$root/etc/config" 2>/dev/null
+          for c in network dhcp firewall system wireless; do
+            echo "---- /etc/config/$c"
+            cat "$root/etc/config/$c" 2>/dev/null || echo "MISSING"
+          done
+          echo "== web + dhcp + wifi binaries"
+          for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/sbin/hostapd \
+                   /usr/sbin/iw /sbin/wifi /usr/bin/python3 /usr/sbin/nft /sbin/tc; do
+            [ -e "$root$b" ] && echo "OK   $b" || echo "MISS $b"
+          done
+          echo "== luci config"; cat "$root/etc/config/luci" 2>/dev/null | head -12
+          echo "== init scripts + rc.d links"
+          ls -l "$root/etc/rc.d" 2>/dev/null
+          echo "== srour files"
+          ls -l "$root/etc/srour-firmware-version" 2>/dev/null
+          cat "$root/etc/srour-firmware-version" 2>/dev/null
+          ls "$root/etc/srour-radius/" 2>/dev/null
+          ls "$root/www/luci-static/resources/view/" 2>/dev/null | head
+          ls "$root/www/cgi-bin/" 2>/dev/null
+          echo "== theme templates"; ls "$root/usr/share/ucode/luci/template/themes/srour/" 2>/dev/null
+          echo "== wireless config present in image? (should be no: generated at first boot)"
+          ls "$root/etc/config/wireless" 2>/dev/null || echo "absent (expected)"
 
       - name: verify the package-update path
         run: |

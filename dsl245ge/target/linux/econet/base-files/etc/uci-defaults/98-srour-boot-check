@@ -1,0 +1,28 @@
+#!/bin/sh
+# فحص أول إقلاع: يتأكد إن الخدمات مفعّلة والملفات موجودة، ويصلّح اللي يقدر،
+# ويكتب كل حاجة في /etc/srour-boot.log. مبيخرجش بخطأ أبداً.
+LOG=/etc/srour-boot.log
+say() { echo "$(date '+%H:%M:%S') bootcheck: $*" >> "$LOG" 2>/dev/null; }
+: > "$LOG"
+
+for cfg in network dhcp firewall system wireless luci; do
+	[ -f "/etc/config/$cfg" ] && say "config $cfg present" || say "MISSING config $cfg"
+done
+
+for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
+	if [ -x "/etc/init.d/$svc" ]; then
+		/etc/init.d/$svc enabled || { /etc/init.d/$svc enable; say "enabled $svc"; }
+	else
+		say "MISSING init script $svc"
+	fi
+done
+
+for f in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/bin/python3 \
+         /etc/init.d/srour-radius /usr/sbin/nft /sbin/tc /etc/srour-radius/payload.tar.gz; do
+	[ -e "$f" ] && say "ok $f" || say "MISSING $f"
+done
+
+say "hostname: $(uci -q get system.@system[0].hostname)"
+say "lan ip: $(uci -q get network.lan.ipaddr)"
+say "firmware: $(cat /etc/srour-firmware-version 2>/dev/null)"
+exit 0
