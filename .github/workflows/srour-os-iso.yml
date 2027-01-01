@@ -21,12 +21,17 @@ jobs:
 
       - name: Install build tools
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq live-build qemu-system-x86 ovmf curl xz-utils
+          sudo apt-get install -y -qq --no-install-recommends \
+            live-build debootstrap squashfs-tools xorriso mtools dosfstools \
+            isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin \
+            qemu-system-x86 ovmf curl xz-utils rsync
+          lb --version
 
       - name: Stage the package into the live tree
         run: |
-          set -e
+          set -euo pipefail
           DEB="$(ls deb/srour-os_*_amd64.deb | head -1)"
           test -f "$DEB"
           mkdir -p live/config/includes.chroot
@@ -36,19 +41,42 @@ jobs:
           echo "staged $DEB"
           find live/config/includes.chroot -maxdepth 4 -type f | head -20
 
+      # live-build refuses to run as root; it calls sudo itself for the chroot.
+      - name: Configure the image
+        working-directory: live
+        shell: bash
+        run: |
+          set -euo pipefail
+          lb clean --purge || true
+          lb config 2>&1 | tee /tmp/lb-config.log
+          echo "--- config ---"
+          cat config/binary 2>/dev/null | head -20 || true
+
       - name: Build the ISO
         working-directory: live
+        shell: bash
         run: |
-          sudo lb clean --purge || true
-          sudo lb build 2>&1 | tee /tmp/lb-build.log | tail -40
-          sudo chown -R "$(id -u):$(id -g)" .
+          set -euo pipefail
+          lb build 2>&1 | tee /tmp/lb-build.log | tail -60
+          chown -R "$(id -u):$(id -g)" . || true
           ls -lh live-image-amd64.hybrid.iso
+
+      - name: Show build log tail when something failed
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== lb build (last 120 lines) ==="
+          tail -120 /tmp/lb-build.log 2>/dev/null || echo "no build log"
+          echo "=== lb config (last 60 lines) ==="
+          tail -60 /tmp/lb-config.log 2>/dev/null || echo "no config log"
 
       - name: Boot the ISO and check the panel answers
         working-directory: live
+        shell: bash
         run: |
-          set -e
+          set -euo pipefail
           ISO="$PWD/live-image-amd64.hybrid.iso"
+          test -f "$ISO"
           rm -f /tmp/serial.log
           qemu-system-x86_64 -m 2048 -smp 2 -nographic -no-reboot \
             -cdrom "$ISO" \
@@ -68,6 +96,7 @@ jobs:
           echo "SROUR OS live ISO booted and served the panel"
 
       - name: Upload the ISO
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: srour-os-iso
@@ -76,4 +105,5 @@ jobs:
             deb/*.deb
             /tmp/serial.log
             /tmp/lb-build.log
-          if-no-files-found: error
+            /tmp/lb-config.log
+          if-no-files-found: warn
