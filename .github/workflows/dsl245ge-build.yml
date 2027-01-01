@@ -69,17 +69,23 @@ jobs:
         run: |
           cp -r dsl245ge/target/. openwrt/target/
 
-      - name: add the SROUR LuCI theme
+      - name: add the SROUR panel and theme
         run: |
-          # The theme tarball is the owner's own package: extract it into the
-          # image overlay so the logo, fonts, header/footer/sysauth templates,
-          # the rights footer and the Arabic strings are in the squashfs from
-          # first boot, and its uci-defaults select it.
+          # Both tarballs are the owner's own packages, extracted into the
+          # image overlay so everything lives in the squashfs from first boot.
+          # The panel keeps its payload as a 2.4 MB archive in flash and
+          # unpacks it into /tmp at boot (its own design), which costs no
+          # overlay space -- pre-extracting it would cost 5 MB of flash.
           mkdir -p openwrt/files
           tar xzf dsl245ge/packages/srour-theme.tar.gz -C openwrt/files
-          chmod 755 openwrt/files/etc/init.d/srour-theme openwrt/files/etc/uci-defaults/* 2>/dev/null || true
-          find openwrt/files -type f | wc -l
+          tar xzf dsl245ge/packages/srour-radius-v40.tar.gz -C openwrt/files
+          chmod 755 openwrt/files/etc/init.d/srour-theme \
+            openwrt/files/etc/init.d/srour-radius \
+            openwrt/files/etc/uci-defaults/* \
+            openwrt/files/www/cgi-bin/* 2>/dev/null || true
+          echo "files in overlay: $(find openwrt/files -type f | wc -l)"
           du -sh openwrt/files
+          ls openwrt/files/etc/srour-radius/
 
       - name: make sure the mtdsplit symbols are set
         run: |
