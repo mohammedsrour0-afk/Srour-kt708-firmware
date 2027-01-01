@@ -1,0 +1,6 @@
+#!/bin/sh
+# الـscripts بتاعتنا بتتحط في /etc/init.d، بس rcS بيشغّل اللي في
+# /etc/rc.d بس. فنتأكد إنهم مفعّلين من أول بووت.
+[ -x /etc/init.d/dsl245ge-net ] && /etc/init.d/dsl245ge-net enable
+[ -x /etc/init.d/dsl245ge-wifi ] && /etc/init.d/dsl245ge-wifi enable
+exit 0

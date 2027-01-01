@@ -68,6 +68,18 @@ jobs:
       - name: apply board files
         run: |
           cp -r dsl245ge/target/. openwrt/target/
+
+      - name: make sure the mtdsplit symbols are set
+        run: |
+          # The econet target's own kernel config has no CONFIG_MTD_SPLIT, so
+          # the squashfs root is never split and there is no rootfs_data to
+          # hold the overlay. The squashfs parser symbol is
+          # CONFIG_MTD_SPLIT_SQUASHFS_ROOT -- keep both, idempotently.
+          cfg=openwrt/target/linux/econet/en751627/config-6.18
+          for sym in CONFIG_MTD_SPLIT CONFIG_MTD_SPLIT_SQUASHFS_ROOT; do
+            grep -q "^$sym=y" "$cfg" || echo "$sym=y" >> "$cfg"
+          done
+          grep -n 'MTD_SPLIT' "$cfg"
           cp dsl245ge/scripts/dlink-enc.py openwrt/scripts/
           chmod +x openwrt/scripts/dlink-enc.py
           # الـwatchdog على EN751627: Timer5 في بلوك التايمر، ودرايفر airoha
@@ -100,6 +112,12 @@ jobs:
           make -j"$(nproc)" download || true
           set -o pipefail
           make -j"$(nproc)" V=s 2>&1 | tee build.log
+
+      - name: verify the kernel really got mtdsplit
+        run: |
+          kcfg=$(ls openwrt/build_dir/target-*/linux-econet_en751627/linux-*/.config)
+          echo "kernel config: $kcfg"
+          grep -E '^CONFIG_MTD_SPLIT' "$kcfg" || { echo "MTD_SPLIT missing from the built kernel"; exit 1; }
 
       - name: collect images
         run: |
