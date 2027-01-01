@@ -83,6 +83,11 @@ jobs:
             openwrt/files/etc/init.d/srour-radius \
             openwrt/files/etc/uci-defaults/* \
             openwrt/files/www/cgi-bin/* 2>/dev/null || true
+          # This device is a custom port, not an official OpenWrt target, so
+          # Attended Sysupgrade cannot build an image for it. Do not ship the
+          # app and let it pretend otherwise.
+          rm -f openwrt/files/usr/share/srour/pkgs/luci-app-attendedsysupgrade-*.apk
+          echo "bundled apks: $(ls openwrt/files/usr/share/srour/pkgs/ 2>/dev/null | tr '\n' ' ')"
           echo "files in overlay: $(find openwrt/files -type f | wc -l)"
           du -sh openwrt/files
           ls openwrt/files/etc/srour-radius/
@@ -130,6 +135,21 @@ jobs:
           make -j"$(nproc)" download || true
           set -o pipefail
           make -j"$(nproc)" V=s 2>&1 | tee build.log
+
+      - name: verify the package-update path
+        run: |
+          # apk needs feed URLs for THIS target; without them the Software
+          # page has nothing to update against.
+          root=$(ls -d openwrt/build_dir/target-*/root-mips_24kc 2>/dev/null | head -1)
+          echo "root: $root"
+          find "$root/etc/apk" -type f 2>/dev/null | head
+          for f in "$root"/etc/apk/repositories "$root"/etc/apk/repositories.d/*; do
+            [ -f "$f" ] && { echo "--- $f"; cat "$f"; }
+          done
+          command -v apk >/dev/null && apk --version || true
+          for tool in sysupgrade uclient-fetch; do
+            ls -l "$root/sbin/$tool" "$root/usr/bin/$tool" 2>/dev/null || echo "MISSING: $tool"
+          done
 
       - name: verify the kernel really got mtdsplit
         run: |
