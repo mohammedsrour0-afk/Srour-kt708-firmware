@@ -41,24 +41,26 @@ jobs:
           echo "staged $DEB"
           find live/config/includes.chroot -maxdepth 4 -type f | head -20
 
-      # live-build refuses to run as root; it calls sudo itself for the chroot.
       - name: Configure the image
         working-directory: live
         shell: bash
         run: |
           set -euo pipefail
-          lb clean --purge || true
+          sudo lb clean --purge || true
+          sudo chown -R "$(id -u):$(id -g)" . || true
           lb config 2>&1 | tee /tmp/lb-config.log
           echo "--- config ---"
           cat config/binary 2>/dev/null | head -20 || true
 
+      # lb build refuses to run without root ("E: need root privileges"), so it
+      # runs under sudo with the caller's PATH and HOME kept.
       - name: Build the ISO
         working-directory: live
         shell: bash
         run: |
           set -euo pipefail
-          lb build --verbose 2>&1 | tee /tmp/lb-build.log | tail -60
-          chown -R "$(id -u):$(id -g)" . || true
+          sudo env HOME="$HOME" PATH="$PATH" LC_ALL=C lb build --verbose 2>&1 | tee /tmp/lb-build.log | tail -80
+          sudo chown -R "$(id -u):$(id -g)" . || true
           ls -lh live-image-amd64.hybrid.iso
 
       # Annotations are readable without a token, so the real error is echoed as
