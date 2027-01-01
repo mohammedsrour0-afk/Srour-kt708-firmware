@@ -37,7 +37,33 @@ jobs:
         run: |
           cd openwrt
           curl -sL https://github.com/openwrt/openwrt/pull/25475.diff -o /tmp/pr25475.diff
-          git apply --verbose /tmp/pr25475.diff
+          cat > /tmp/apply-pr.py <<'PY'
+          import re, subprocess, sys
+
+          diff = open('/tmp/pr25475.diff').read()
+          parts = [p for p in re.split(r'(?m)^(?=diff --git )', diff) if p.strip()]
+          # what the ethernet + mt7530 support actually needs; everything else
+          # (mt76 release bumps, other boards) may drift and is not fatal
+          essential = ('econet-eth/', 'patches-6.18/', 'dts/en751627.dtsi',
+                       'en751627/config-6.18')
+
+          failed = []
+          for part in parts:
+              path = part.split('\n', 1)[0].split(' b/')[-1].strip()
+              res = subprocess.run(['git', 'apply', '--verbose', '-'],
+                                   input=part.encode(), capture_output=True)
+              print(('OK    ' if res.returncode == 0 else 'SKIP  ') + path)
+              if res.returncode != 0:
+                  print(res.stderr.decode(errors='replace').strip()[:600])
+                  failed.append(path)
+
+          critical = [p for p in failed if any(k in p for k in essential)]
+          if critical:
+              sys.exit('essential PR files did not apply: %s' % critical)
+          print('applied %d/%d files, %d skipped' %
+                (len(parts) - len(failed), len(parts), len(failed)))
+          PY
+          python3 /tmp/apply-pr.py
 
       - name: apply board files
         run: |
