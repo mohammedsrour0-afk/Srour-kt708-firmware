@@ -72,31 +72,11 @@
 		};
 	};
 
-	keys {
-		compatible = "gpio-keys";
-
-		/*
-		 * [UNVERIFIED] الأزرار في led.conf مكتوبة كـ "input" بـGPIO 0/28/26.
-		 * polarity (active low/high) محتاجة تتأكد بالأفوميتر أو بالسيريال.
-		 */
-		key-reset {
-			label = "reset";
-			gpios = <&gpio0 0 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_RESTART>;
-		};
-
-		key-wlan {
-			label = "wlan";
-			gpios = <&gpio0 28 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_RFKILL>;
-		};
-
-		key-wps {
-			label = "wps";
-			gpios = <&gpio0 26 GPIO_ACTIVE_LOW>;
-			linux,code = <KEY_WPS_BUTTON>;
-		};
-	};
+	/*
+	 * مفيش node للأزرار: الـgpio controller في en751627.dtsi مش فيه
+	 * interrupt-controller، فكل زرار بيطلع "failed to get irq" وملوش
+	 * فايدة. هترجع لما الـGPIO IRQ يتظبط.
+	 */
 };
 
 &nand {
@@ -148,6 +128,12 @@
 			linux,rootfs;
 		};
 
+		/* overlay دائم — عشان الإعدادات تثبت بعد الريستارت */
+		partition@2b00000 {
+			label = "rootfs_data";
+			reg = <0x2b00000 0x780000>;
+		};
+
 		partition@ea80000 {
 			label = "reservearea";
 			reg = <0xea80000 0x120000>;
@@ -162,9 +148,11 @@
  * لحد ما يتحدد، عشان نودي الجهاز لبووت نضيف بدل ما نعلّق الكيرنل.
  */
 &pcie0 {
-	status = "okay";
+	/* مقفول: مفيش وايفاي في الصورة، وتفعيله من غير كارت
+	 * بيسيب الـlink training شغال وده ممكن يعمل bus timeout. */
+	status = "disabled";
 };
 
 &pcie1 {
-	status = "okay";
+	status = "disabled";
 };
