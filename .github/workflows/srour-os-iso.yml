@@ -24,7 +24,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends \
-            live-build debootstrap squashfs-tools xorriso mtools dosfstools \
+            live-build debootstrap debian-archive-keyring squashfs-tools xorriso mtools dosfstools \
             isolinux syslinux-common syslinux-efi grub-pc-bin grub-efi-amd64-bin \
             qemu-system-x86 ovmf curl xz-utils rsync
           lb --version
@@ -61,14 +61,18 @@ jobs:
           chown -R "$(id -u):$(id -g)" . || true
           ls -lh live-image-amd64.hybrid.iso
 
+      # Annotations are readable without a token, so the real error is echoed as
+      # ::error:: lines instead of only living inside the step log.
       - name: Show build log tail when something failed
         if: failure()
         shell: bash
         run: |
-          echo "=== lb build (last 120 lines) ==="
-          tail -120 /tmp/lb-build.log 2>/dev/null || echo "no build log"
-          echo "=== lb config (last 60 lines) ==="
-          tail -60 /tmp/lb-config.log 2>/dev/null || echo "no config log"
+          emit() {
+            echo "=== $1 ==="
+            while IFS= read -r line; do echo "::error::$line"; done < <(tail -40 "$2" 2>/dev/null || echo "no $2")
+          }
+          emit "lb build" /tmp/lb-build.log
+          emit "lb config" /tmp/lb-config.log
 
       - name: Boot the ISO and check the panel answers
         working-directory: live
