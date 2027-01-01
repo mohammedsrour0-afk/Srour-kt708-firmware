@@ -41,16 +41,31 @@ jobs:
           echo "staged $DEB"
           find live/config/includes.chroot -maxdepth 4 -type f | head -20
 
+      # config/auto/config is the single source of truth for the image options.
+      # Running it directly guarantees the options are applied, and the check
+      # below stops the build if the distribution is not the one we asked for.
       - name: Configure the image
         working-directory: live
         shell: bash
         run: |
           set -euo pipefail
-          sudo lb clean --purge || true
+          # NOT --purge: purge deletes config/auto/config, and lb would then fall
+          # back to its defaults (ubuntu/precise) instead of our image options.
+          sudo lb clean || true
           sudo chown -R "$(id -u):$(id -g)" . || true
-          lb config 2>&1 | tee /tmp/lb-config.log
-          echo "--- config ---"
-          cat config/binary 2>/dev/null | head -20 || true
+          chmod +x config/auto/config config/hooks/live/*.hook.chroot || true
+          test -x config/auto/config || { echo "::error::config/auto/config is missing"; exit 1; }
+          ./config/auto/config 2>&1 | tee /tmp/lb-config.log
+          echo "--- config/binary ---"
+          grep -E 'LB_(MODE|DISTRIBUTION|ARCHITECTURES|BOOTLOADER|DEBIAN_INSTALLER|ISO_APPLICATION)' config/binary || true
+          if ! grep -q 'LB_DISTRIBUTION="bookworm"' config/binary; then
+            echo "::error::the image config was not applied: distribution is not bookworm"
+            exit 1
+          fi
+          if ! grep -q 'LB_MODE="debian"' config/binary; then
+            echo "::error::the image config was not applied: mode is not debian"
+            exit 1
+          fi
 
       # lb build refuses to run without root ("E: need root privileges"), so it
       # runs under sudo with the caller's PATH and HOME kept.
