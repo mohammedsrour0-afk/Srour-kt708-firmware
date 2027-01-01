@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# D-Link DSL-245GE: يخلّي الـLAN يقوم من غير أي بورت إيثرنت،
+# عشان LuCI يبقى متاح على 192.168.1.1 من أول بووت.
+START=19
+
+boot() {
+	uci -q get network.lan_dev >/dev/null || {
+		uci set network.lan_dev=device
+		uci set network.lan_dev.name='br-lan'
+		uci set network.lan_dev.type='bridge'
+	}
+	# الجسر فاضي (مفيش eth) — لازم bridge_empty عشان يقوم
+	uci set network.lan_dev.bridge_empty='1'
+	uci set network.lan.device='br-lan'
+	uci set network.lan.proto='static'
+	uci set network.lan.ipaddr='192.168.1.1'
+	uci set network.lan.netmask='255.255.255.0'
+	uci commit network
+}

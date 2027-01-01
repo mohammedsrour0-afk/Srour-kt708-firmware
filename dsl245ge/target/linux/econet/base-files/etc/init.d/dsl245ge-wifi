@@ -1,0 +1,28 @@
+#!/bin/sh /etc/rc.common
+# D-Link DSL-245GE: يشغّل الراديوهات ويحط SSID واضح من أول بووت،
+# من غير ما حد يكتب حاجة على السيريال.
+START=99
+STOP=10
+
+boot() {
+	[ -f /etc/config/wireless ] || wifi config 2>/dev/null
+	[ -f /etc/config/wireless ] || return 0
+
+	changed=0
+	radios=$(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-device$/\1/p")
+	for r in $radios; do
+		[ "$(uci -q get wireless.$r.disabled)" = "0" ] || { uci set wireless.$r.disabled='0'; changed=1; }
+	done
+
+	ifaces=$(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p")
+	for i in $ifaces; do
+		[ -n "$(uci -q get wireless.$i.ssid)" ] || { uci set wireless.$i.ssid='DSL-245GE'; changed=1; }
+		[ "$(uci -q get wireless.$i.disabled)" = "0" ] || { uci set wireless.$i.disabled='0'; changed=1; }
+		[ -n "$(uci -q get wireless.$i.network)" ] || { uci set wireless.$i.network='lan'; changed=1; }
+	done
+
+	if [ "$changed" = "1" ]; then
+		uci commit wireless
+		wifi reload 2>/dev/null
+	fi
+}
