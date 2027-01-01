@@ -22,7 +22,15 @@ define Device/dlink_dsl-245ge
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar \
     kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware \
     kmod-mt7663-firmware-ap kmod-mt7663-firmware-sta \
-    f2fs-tools kmod-fs-f2fs block-mount
+    f2fs-tools kmod-fs-f2fs block-mount \
+    kmod-usb-net kmod-usb-net-rtl8152 kmod-usb-net-asix \
+    kmod-usb-net-asix-ax88179 kmod-usb-net-cdc-ether \
+    kmod-usb-storage kmod-usb-storage-uas \
+    kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 \
+    kmod-nls-cp437 kmod-nls-iso8859-1 \
+    kmod-usb-serial kmod-usb-serial-ch341 kmod-usb-serial-ftdi \
+    kmod-usb-serial-cp210x kmod-usb-serial-option usb-modeswitch \
+    kmod-usb-printer p910nd
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
@@ -42,7 +50,15 @@ define Device/dlink_dsl-245ge-slota
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar \
     kmod-mt76x2 kmod-mt7615e kmod-mt7615-firmware \
     kmod-mt7663-firmware-ap kmod-mt7663-firmware-sta \
-    f2fs-tools kmod-fs-f2fs block-mount
+    f2fs-tools kmod-fs-f2fs block-mount \
+    kmod-usb-net kmod-usb-net-rtl8152 kmod-usb-net-asix \
+    kmod-usb-net-asix-ax88179 kmod-usb-net-cdc-ether \
+    kmod-usb-storage kmod-usb-storage-uas \
+    kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 \
+    kmod-nls-cp437 kmod-nls-iso8859-1 \
+    kmod-usb-serial kmod-usb-serial-ch341 kmod-usb-serial-ftdi \
+    kmod-usb-serial-cp210x kmod-usb-serial-option usb-modeswitch \
+    kmod-usb-printer p910nd
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.

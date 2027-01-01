@@ -9,8 +9,14 @@ boot() {
 		uci set network.lan_dev.name='br-lan'
 		uci set network.lan_dev.type='bridge'
 	}
-	# الجسر فاضي (مفيش eth) — لازم bridge_empty عشان يقوم
-	uci set network.lan_dev.bridge_empty='1'
+	# لو سويتش MT7530 الداخلي طلع (lan1..lan4) نضيفهم للجسر،
+	# وإلا الجسر يفضل فاضي بـbridge_empty عشان الـLAN يقوم برضه
+	if [ -e /sys/class/net/lan1 ]; then
+		uci set network.lan_dev.ports='lan1 lan2 lan3 lan4'
+		uci set network.lan_dev.bridge_empty='0'
+	else
+		uci set network.lan_dev.bridge_empty='1'
+	fi
 	uci set network.lan.device='br-lan'
 	uci set network.lan.proto='static'
 	uci set network.lan.ipaddr='192.168.1.1'

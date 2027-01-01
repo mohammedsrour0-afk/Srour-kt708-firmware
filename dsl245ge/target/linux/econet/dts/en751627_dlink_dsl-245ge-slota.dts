@@ -192,3 +192,45 @@
 		mac-address = [02 00 00 00 00 02];
 	};
 };
+
+/*
+ * الإيثرنت: MT7530 جوّه السوك نفسه (الفيرموير الأصلي بيقول
+ * TCSUPPORT_MT7530_EXTERNAL is not set). الـnodes دي جاية من PR #25475
+ * اللي بيتطبق في البيلد. مفيش nvmem للـMAC — مكانه في الفلاش لسه مش معروف.
+ */
+&ethernet {
+	status = "okay";
+};
+
+&gmac0 {
+	status = "okay";
+};
+
+&switch {
+	status = "okay";
+};
+
+&gsw_port3 {
+	status = "okay";
+	label = "lan1";
+};
+
+&gsw_port2 {
+	status = "okay";
+	label = "lan2";
+};
+
+&gsw_port1 {
+	status = "okay";
+	label = "lan3";
+};
+
+&gsw_port0 {
+	status = "okay";
+	label = "lan4";
+};
+
+&gsw_port4 {
+	status = "okay";
+	label = "wan";
+};

@@ -33,6 +33,12 @@ jobs:
           echo "OPENWRT_COMMIT=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           git log -1 --format='%H %ci %s'
 
+      - name: apply PR 25475 (EN751627 ethernet + mt7530 DSA)
+        run: |
+          cd openwrt
+          curl -sL https://github.com/openwrt/openwrt/pull/25475.diff -o /tmp/pr25475.diff
+          git apply --verbose /tmp/pr25475.diff
+
       - name: apply board files
         run: |
           cp -r dsl245ge/target/. openwrt/target/
