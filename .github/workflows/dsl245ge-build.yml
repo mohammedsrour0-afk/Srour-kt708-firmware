@@ -98,6 +98,7 @@ jobs:
         run: |
           cd openwrt
           make -j"$(nproc)" download || true
+          set -o pipefail
           make -j"$(nproc)" V=s 2>&1 | tee build.log
 
       - name: collect images
@@ -106,6 +107,7 @@ jobs:
           find openwrt/bin/targets -type f \( -name '*.trx' -o -name '*.bin' \
             -o -name '*.manifest' -o -name 'sha256sums' \) -exec cp {} out/ \;
           ls -l out/
+          test -n "$(ls -A out)" || { echo "build produced no images"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:

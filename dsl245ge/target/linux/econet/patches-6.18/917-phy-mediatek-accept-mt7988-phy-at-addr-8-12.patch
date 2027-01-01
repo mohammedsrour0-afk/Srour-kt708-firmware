@@ -1,0 +1,80 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Navid Ghahremani <ghahramani.navid@gmail.com>
+Date: Sun, 27 Sep 2026 22:20:00 +0100
+Subject: [PATCH] net: phy: mediatek: accept MT7988-ID PHYs wired at MDIO address 8-12
+
+Accept PHYs at MDIO addresses 8 through 12 in mt7988_phy_probe and fix
+their LED polarity. Rebased onto the OpenWrt 6.18.71 driver: the original
+patch also reprogrammed the LED BCR/DUR registers, which do not exist in
+this version of the driver, so those writes are dropped.
+
+Signed-off-by: Navid Ghahremani <ghahramani.navid@gmail.com>
+---
+--- a/drivers/net/phy/mediatek/mtk-ge-soc.c	2027-01-01 19:59:16.441710990 +0200
++++ b/drivers/net/phy/mediatek/mtk-ge-soc.c	2027-01-01 19:59:41.448524790 +0200
+@@ -374,7 +374,7 @@
+ 
+ struct mtk_socphy_shared {
+ 	u32			boottrap;
+-	struct mtk_socphy_priv	priv[4];
++	struct mtk_socphy_priv	priv[5];
+ };
+ 
+ /* One calibration cycle consists of:
+@@ -1287,6 +1287,9 @@
+ 	struct mtk_socphy_shared *priv = phy_package_get_priv(phydev);
+ 	u32 polarities;
+ 
++	if (phydev->mdio.addr >= 8 && phydev->mdio.addr <= 12)
++		return true;
++
+ 	if (led_num == 0)
+ 		polarities = ~(priv->boottrap);
+ 	else
+@@ -1343,8 +1346,15 @@
+ 	 * set LED polarity for each of the LED0.
+ 	 */
+ 	pio_np = of_parse_phandle(np, "mediatek,pio", 0);
+-	if (!pio_np)
+-		return -ENODEV;
++	if (!pio_np) {
++		/* Not present on SoCs that don't bootstrap their
++		 * configuration through the PHY LED pins (e.g. EN751627):
++		 * fall back to a neutral boottrap value instead of failing
++		 * probe.
++		 */
++		shared->boottrap = 0;
++		return 0;
++	}
+ 
+ 	regmap = device_node_to_regmap(pio_np);
+ 	of_node_put(pio_np);
+@@ -1365,9 +1375,18 @@
+ {
+ 	struct mtk_socphy_shared *shared;
+ 	struct mtk_socphy_priv *priv;
++	unsigned int idx;
+ 	int err;
+ 
+-	if (phydev->mdio.addr > 3)
++	if (phydev->mdio.addr <= 3)
++		idx = phydev->mdio.addr;
++	else if (phydev->mdio.addr >= 8 && phydev->mdio.addr <= 12)
++		/* Some SoCs (e.g. EcoNet EN751627) integrate the same
++		 * MT7988-identifying PHY silicon but wire it up starting at
++		 * MDIO address 8 instead of 0.
++		 */
++		idx = phydev->mdio.addr - 8;
++	else
+ 		return -EINVAL;
+ 
+ 	err = devm_phy_package_join(&phydev->mdio.dev, phydev, 0,
+@@ -1382,7 +1401,7 @@
+ 	}
+ 
+ 	shared = phy_package_get_priv(phydev);
+-	priv = &shared->priv[phydev->mdio.addr];
++	priv = &shared->priv[idx];
+ 
+ 	phydev->priv = priv;
+ 
