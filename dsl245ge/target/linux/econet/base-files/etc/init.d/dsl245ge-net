@@ -1,34 +1,63 @@
 #!/bin/sh /etc/rc.common
-# D-Link DSL-245GE: الجسر والمنافذ جايين جاهزين في /etc/config/network.
-# السكربت ده بيتأكد إن بورتات السويتش اللي ظهرت فعلاً موجودة في الجسر،
-# وبيسجّل الحالة في /etc/srour-boot.log.
+# D-Link DSL-245GE — يظبط جسر الـLAN قبل ما شبكة OpenWrt تقوم (S19 قبل S20network).
+# eth0 هو conduit الـDSA (gmac0 = بورت 6 في السويتش) فمينفعش يبقى جوّه الجسر.
+# لو أسماء منافذ السويتش طلعت غير lan1..lan4، السكربت يصلّح الجسر على اللي موجود فعلاً.
 START=19
 
 LOG=/etc/srour-boot.log
 log() { echo "net: $*" >> "$LOG" 2>/dev/null; }
 
+switch_lan_ports() {
+	for d in /sys/class/net/*; do
+		n=${d##*/}
+		case "$n" in lan[0-9]*) echo "$n" ;; esac
+	done | sort | tr '\n' ' '
+}
+
 boot() {
 	[ -f "$LOG" ] || : > "$LOG"
 
 	have=""
-	for p in eth0 lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7 wan; do
-		[ -e "/sys/class/net/$p" ] && have="$have $p"
-	done
-	log "interfaces present:$have"
+	for d in /sys/class/net/*; do have="$have ${d##*/}"; done
+	log "interfaces:$have"
+
+	lanports=$(switch_lan_ports)
+	log "switch lan ports: ${lanports:-none}"
 
 	dev=$(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)
-	[ -n "$dev" ] || { log "FAILED: no br-lan device section"; return 0; }
-
-	cur=$(uci -q get "network.$dev.ports")
-	changed=0
-	for p in eth0 lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7; do
-		[ -e "/sys/class/net/$p" ] || continue
-		case " $cur " in *" $p "*) ;; *) uci add_list "network.$dev.ports=$p"; changed=1 ;; esac
-	done
-	if [ "$changed" = "1" ]; then
-		uci commit network
-		log "bridge ports updated to: $(uci -q get network.$dev.ports)"
+	if [ -z "$dev" ]; then
+		log "FAILED: no br-lan device section in /etc/config/network"
+		return 0
 	fi
+
+	if [ -n "$lanports" ]; then
+		want="$lanports"
+	elif [ -e /sys/class/net/eth0 ]; then
+		want="eth0 "
+		log "no DSA lan ports present, falling back to eth0"
+	else
+		log "FAILED: no usable LAN port found"
+		return 0
+	fi
+
+	cur=$(uci -q get "network.$dev.ports" | tr '\n' ' ')
+	if [ "$cur" != "$want" ]; then
+		uci -q delete "network.$dev.ports"
+		for p in $want; do uci add_list "network.$dev.ports=$p"; done
+		uci -q commit network
+		log "bridge ports set to: $want(was: ${cur:-none})"
+	else
+		log "bridge ports already correct: $want"
+	fi
+
+	if [ "$(uci -q get network.lan.device)" != "br-lan" ]; then
+		uci -q set network.lan.device='br-lan'
+		uci -q commit network
+		log "network.lan.device forced to br-lan"
+	fi
+	[ -n "$(uci -q get network.lan.ipaddr)" ] || { uci -q set network.lan.ipaddr='192.168.1.1'; uci -q set network.lan.netmask='255.255.255.0'; uci -q commit network; log "lan ip was empty, set 192.168.1.1"; }
+
 	log "lan ip: $(uci -q get network.lan.ipaddr)"
+	log "bridge members now: $(uci -q get network.$dev.ports | tr '\n' ' ')"
 	exit 0
 }

@@ -5,9 +5,11 @@ LOG=/etc/srour-boot.log
 say() { echo "$(date '+%H:%M:%S') bootcheck: $*" >> "$LOG" 2>/dev/null; }
 : > "$LOG"
 
-for cfg in network dhcp firewall system wireless luci; do
+for cfg in network dhcp firewall system luci; do
 	[ -f "/etc/config/$cfg" ] && say "config $cfg present" || say "MISSING config $cfg"
 done
+# wireless: الملف موجود في الصورة؛ لو اتمسح بيتولّد في dsl245ge-wifi
+[ -f /etc/config/wireless ] && say "config wireless present" || say "config wireless absent (dsl245ge-wifi will generate it)"
 
 for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
 	if [ -x "/etc/init.d/$svc" ]; then
@@ -24,5 +26,6 @@ done
 
 say "hostname: $(uci -q get system.@system[0].hostname)"
 say "lan ip: $(uci -q get network.lan.ipaddr)"
+say "br-lan ports: $(uci -q get network.@device[0].ports | tr '\n' ' ')"
 say "firmware: $(cat /etc/srour-firmware-version 2>/dev/null)"
 exit 0

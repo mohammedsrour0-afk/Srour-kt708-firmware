@@ -148,6 +148,8 @@ jobs:
           root=$(ls -d openwrt/build_dir/target-*/root-mips_24kc | head -1)
           echo "== /etc/rc.d"; ls "$root/etc/rc.d" 2>/dev/null
           echo "== /etc/config"; ls "$root/etc/config" 2>/dev/null
+          echo "== board.d/02_network (dsl-245ge case)"
+          grep -n -A3 "dsl-245ge" "$root/etc/board.d/02_network" 2>/dev/null || echo "MISSING board.d/02_network"
           for c in network dhcp firewall system wireless; do
             echo "---- /etc/config/$c"
             cat "$root/etc/config/$c" 2>/dev/null || echo "MISSING"
