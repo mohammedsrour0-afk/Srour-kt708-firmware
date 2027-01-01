@@ -32,7 +32,8 @@ define Device/dlink_dsl-245ge
     kmod-usb-serial-cp210x kmod-usb-serial-option usb-modeswitch \
     kmod-usb-printer p910nd \
     nftables ip-full tc-full kmod-ifb kmod-sched-core kmod-sched-htb \
-    usbutils ksmbd-server kmod-fs-ksmbd
+    usbutils ksmbd-server kmod-fs-ksmbd \
+    python3-light python3-sqlite3 python3-openssl python3-codecs
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
@@ -62,7 +63,8 @@ define Device/dlink_dsl-245ge-slota
     kmod-usb-serial-cp210x kmod-usb-serial-option usb-modeswitch \
     kmod-usb-printer p910nd \
     nftables ip-full tc-full kmod-ifb kmod-sched-core kmod-sched-htb \
-    usbutils ksmbd-server kmod-fs-ksmbd
+    usbutils ksmbd-server kmod-fs-ksmbd \
+    python3-light python3-sqlite3 python3-openssl python3-codecs
   TRX_MODEL := DSL-245GE
   # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
   # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
