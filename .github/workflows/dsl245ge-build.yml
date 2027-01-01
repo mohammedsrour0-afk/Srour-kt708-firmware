@@ -78,7 +78,7 @@ jobs:
           # overlay space -- pre-extracting it would cost 5 MB of flash.
           mkdir -p openwrt/files
           tar xzf dsl245ge/packages/srour-theme.tar.gz -C openwrt/files
-          tar xzf dsl245ge/packages/srour-radius-v40.tar.gz -C openwrt/files
+          tar xzf dsl245ge/packages/srour-radius-v41.tar.gz -C openwrt/files
           chmod 755 openwrt/files/etc/init.d/srour-theme \
             openwrt/files/etc/init.d/srour-radius \
             openwrt/files/etc/uci-defaults/* \
