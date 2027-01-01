@@ -21,7 +21,9 @@ define Device/dlink_dsl-245ge
   IMAGE/dlink_enc.bin := append-kernel | lzma | tclinux-trx | dlink-enc
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar
   TRX_MODEL := DSL-245GE
-  TRX_LOADADDR := 0x80002000
+  # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
+  # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
+  TRX_LOADADDR := 0x80020000
 endef
 TARGET_DEVICES += dlink_dsl-245ge
 
@@ -36,6 +38,8 @@ define Device/dlink_dsl-245ge-slota
   IMAGE/tclinux.trx := append-kernel | lzma | tclinux-trx
   DEVICE_PACKAGES := kmod-usb3 luci luci-i18n-base-ar
   TRX_MODEL := DSL-245GE
-  TRX_LOADADDR := 0x80002000
+  # 0x80020000 = عنوان تحميل الكيرنل الحقيقي (CONFIG_ZBOOT_LOAD_ADDRESS).
+  # قيمة D-Link الأصلية 0x80002000 بتاعة كيرنلهم هم، مش كيرنلنا.
+  TRX_LOADADDR := 0x80020000
 endef
 TARGET_DEVICES += dlink_dsl-245ge-slota
