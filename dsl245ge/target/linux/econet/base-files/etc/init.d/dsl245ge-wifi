@@ -15,8 +15,18 @@ boot() {
 	done
 
 	ifaces=$(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p")
+	idx=0
 	for i in $ifaces; do
-		[ -n "$(uci -q get wireless.$i.ssid)" ] || { uci set wireless.$i.ssid='DSL-245GE'; changed=1; }
+		# الأسماء اللي صاحب الجهاز وافق عليها في باكدج الثيم:
+		# 2.4 جيجا "Ⓢ swrt" و5 جيجا "Ⓢ swrt 5G"
+		band=$(uci -q get "wireless.$(uci -q get wireless.$i.device).band")
+		case "$band" in
+			2g) name='Ⓢ swrt' ;;
+			5g) name='Ⓢ swrt 5G' ;;
+			*) if [ "$idx" = "0" ]; then name='Ⓢ swrt'; else name='Ⓢ swrt 5G'; fi ;;
+		esac
+		[ -n "$(uci -q get wireless.$i.ssid)" ] || { uci set wireless.$i.ssid="$name"; changed=1; }
+		idx=$((idx + 1))
 		[ "$(uci -q get wireless.$i.disabled)" = "0" ] || { uci set wireless.$i.disabled='0'; changed=1; }
 		[ -n "$(uci -q get wireless.$i.network)" ] || { uci set wireless.$i.network='lan'; changed=1; }
 	done

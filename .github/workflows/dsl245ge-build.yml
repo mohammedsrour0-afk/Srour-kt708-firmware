@@ -69,6 +69,18 @@ jobs:
         run: |
           cp -r dsl245ge/target/. openwrt/target/
 
+      - name: add the SROUR LuCI theme
+        run: |
+          # The theme tarball is the owner's own package: extract it into the
+          # image overlay so the logo, fonts, header/footer/sysauth templates,
+          # the rights footer and the Arabic strings are in the squashfs from
+          # first boot, and its uci-defaults select it.
+          mkdir -p openwrt/files
+          tar xzf dsl245ge/packages/srour-theme.tar.gz -C openwrt/files
+          chmod 755 openwrt/files/etc/init.d/srour-theme openwrt/files/etc/uci-defaults/* 2>/dev/null || true
+          find openwrt/files -type f | wc -l
+          du -sh openwrt/files
+
       - name: make sure the mtdsplit symbols are set
         run: |
           # The econet target's own kernel config has no CONFIG_MTD_SPLIT, so
