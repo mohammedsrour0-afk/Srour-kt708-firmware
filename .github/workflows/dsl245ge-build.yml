@@ -87,6 +87,11 @@ jobs:
           # Attended Sysupgrade cannot build an image for it. Do not ship the
           # app and let it pretend otherwise.
           rm -f openwrt/files/usr/share/srour/pkgs/luci-app-attendedsysupgrade-*.apk
+          # The version string the panel reads to compare against the newest
+          # dsl245ge-* release tag. One line, no whitespace, tag-shaped.
+          mkdir -p openwrt/files/etc
+          echo "dsl245ge-$(git rev-parse --short HEAD)" > openwrt/files/etc/srour-firmware-version
+          echo "firmware version: $(cat openwrt/files/etc/srour-firmware-version)"
           echo "bundled apks: $(ls openwrt/files/usr/share/srour/pkgs/ 2>/dev/null | tr '\n' ' ')"
           echo "files in overlay: $(find openwrt/files -type f | wc -l)"
           du -sh openwrt/files

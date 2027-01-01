@@ -1,0 +1,29 @@
+#!/bin/sh
+# Kernel modules must match the running kernel exactly. A kmod from the
+# snapshot feed can be built against a different kernel and would break the
+# router in a way nobody can see coming, so the package page must not offer
+# them. Remove the kmods repository line; every other package still updates
+# normally from the target feed.
+#
+# Kernel modules arrive with a firmware update, not from the Software page.
+
+NOTE=/etc/srour-update-note.txt
+cat > "$NOTE" <<'TXT'
+تحديث الحزم: أي حزمة عادية بتتحدث من صفحة Software عادي.
+
+وحدات الكيرنل (kmod-*) مش بتتحدث من هنا. أي وحدة كيرنل لازم تطابق
+الكيرنل اللي شغال بالظبط، وواحدة مش مطابقة بتوقف الراوتر. وحدات الكيرنل
+بتبيجي مع تحديث الفيرموير نفسه.
+TXT
+
+changed=0
+for f in /etc/apk/repositories.d/*.list /etc/apk/repositories; do
+	[ -f "$f" ] || continue
+	if grep -qi 'kmods' "$f"; then
+		grep -vi 'kmods' "$f" > "$f.new" && mv "$f.new" "$f"
+		changed=1
+	fi
+done
+
+[ "$changed" = "1" ] && logger -t srour "kmod feed removed: kernel modules come with a firmware update"
+exit 0
