@@ -1,30 +1,34 @@
 #!/bin/sh /etc/rc.common
-# D-Link DSL-245GE: يخلّي الـLAN يقوم من غير أي بورت إيثرنت،
-# عشان LuCI يبقى متاح على 192.168.1.1 من أول بووت.
+# D-Link DSL-245GE: يخلّي الـLAN يقوم من أول بووت، ويحط بورتات
+# السويتش اللي ظهرت فعلاً جوه الجسر.
 START=19
 
 boot() {
-	uci -q get network.lan_dev >/dev/null || {
+	# سكشن الجهاز اللي اسمه br-lan — سواء كان مسمّى (lan_dev) أو
+	# مجهول زي @device[0] اللي board.d بيعمله. منخمّنش الاسم.
+	dev=$(uci -q show network | sed -n "s/^network\.\([^.]*\)\.name='br-lan'$/\1/p" | head -n1)
+	if [ -z "$dev" ]; then
 		uci set network.lan_dev=device
 		uci set network.lan_dev.name='br-lan'
 		uci set network.lan_dev.type='bridge'
-	}
-	# نجمّع أسماء بورتات السويتش اللي ظهرت فعلاً. DSA بيسمّيها
-	# lan0..lanN (مش lan1..lan4 زي ما كنا فاكرين) فمنخمّنش الأسماء:
-	# أي lanX موجود على النظام بيدخل الجسر، والباقي بيتساب.
+		dev=lan_dev
+	fi
+
+	# eth0 (GMAC بتاع السويتش) + أي بورت DSA ظهر: lan0..lanN.
+	# DSA بيسمّي بورتاته lan0..lanN مش lan1..lan4.
 	ports=""
+	[ -e /sys/class/net/eth0 ] && ports="eth0"
 	for p in lan0 lan1 lan2 lan3 lan4 lan5 lan6 lan7; do
 		[ -e "/sys/class/net/$p" ] && ports="$ports $p"
 	done
+
+	uci -q delete network.$dev.ports
 	if [ -n "$ports" ]; then
-		uci -q delete network.lan_dev.ports
-		for p in $ports; do
-			uci add_list network.lan_dev.ports="$p"
-		done
-		uci set network.lan_dev.bridge_empty='0'
+		uci set network.$dev.ports="$ports"
 	else
-		uci set network.lan_dev.bridge_empty='1'
+		uci set network.$dev.bridge_empty='1'
 	fi
+
 	uci set network.lan.device='br-lan'
 	uci set network.lan.proto='static'
 	uci set network.lan.ipaddr='192.168.1.1'
