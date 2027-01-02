@@ -1,0 +1,2 @@
+installed, waiting for boot
+open /cgi-bin/wifi-report to generate the report now

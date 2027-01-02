@@ -96,6 +96,16 @@ jobs:
           # dsl245ge-* release tag. One line, no whitespace, tag-shaped.
           mkdir -p openwrt/files/etc
           echo "dsl245ge-$(git rev-parse --short HEAD)" > openwrt/files/etc/srour-firmware-version
+          # LuCI's overview shows DISTRIB_DESCRIPTION, so put the build fingerprint there.
+          printf "%s\n" \
+            "DISTRIB_ID='OpenWrt'" \
+            "DISTRIB_RELEASE='SNAPSHOT'" \
+            "DISTRIB_REVISION='r0-$(echo $OPENWRT_COMMIT | cut -c1-7)'" \
+            "DISTRIB_TARGET='econet/en751627'" \
+            "DISTRIB_ARCH='mips_24kc'" \
+            "DISTRIB_DESCRIPTION='SROUR v51 dsl245ge-$(git rev-parse --short HEAD)'" \
+            "DISTRIB_TAINTS='no-all'" > openwrt/files/etc/openwrt_release
+          cat openwrt/files/etc/openwrt_release
           echo "firmware version: $(cat openwrt/files/etc/srour-firmware-version)"
           echo "bundled apks: $(ls openwrt/files/usr/share/srour/pkgs/ 2>/dev/null | tr '\n' ' ')"
           echo "files in overlay: $(find openwrt/files -type f | wc -l)"
@@ -269,6 +279,13 @@ jobs:
           chk "hostname SROUR-DSL245GE"   'grep -q "SROUR-DSL245GE" "$root/etc/config/system"'
           chk "wireless has 2 ssids"      'grep -q "swrt 5G" "$root/etc/config/wireless" && grep -q "ssid .Ⓢ swrt." "$root/etc/config/wireless"'
           chk "board.d case present"      'grep -q "dlink,dsl-245ge" "$root/etc/board.d/02_network"'
+          chk "wifi report generator"     '[ -x "$root/usr/sbin/srour-wifi-report" ]'
+          chk "wifi report cgi"           '[ -x "$root/www/cgi-bin/wifi-report" ]'
+          chk "www/wifi.txt present"      '[ -s "$root/www/wifi.txt" ]'
+          chk "uhttpd listens on 80"      'grep -q "0.0.0.0:80" "$root/etc/config/uhttpd"'
+          chk "uhttpd cgi_prefix"         'grep -q "cgi_prefix" "$root/etc/config/uhttpd"'
+          chk "commands app config"       '[ -s "$root/etc/config/commands" ]'
+          chk "version shows SROUR v51"   'grep -q "SROUR v51" "$root/etc/openwrt_release"'
           for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
             chk "rc.d $svc" 'ls "$root/etc/rc.d" | grep -q "$svc"'
           done

@@ -1,0 +1,23 @@
+config command
+	option name '1. wifi report'
+	option command '/usr/sbin/srour-wifi-report'
+
+config command
+	option name '2. pci devices'
+	option command 'for d in /sys/bus/pci/devices/*; do echo "$(basename $d) $(cat $d/vendor):$(cat $d/device) class=$(cat $d/class) driver=$(basename $(readlink -f $d/driver 2>/dev/null) 2>/dev/null)"; done; echo; echo "domains:"; ls -d /sys/bus/pci/devices/*/ | sed "s#.*/devices/##" | cut -c1-4 | sort | uniq -c'
+
+config command
+	option name '3. wifi kernel log'
+	option command 'logread | grep -iE "mt76|pcie|hostapd|wpad|wlan" | tail -40'
+
+config command
+	option name '4. wireless config'
+	option command 'cat /etc/config/wireless; echo; echo "-- iw dev --"; iw dev; echo; echo "-- phys --"; ls /sys/class/ieee80211/ 2>/dev/null'
+
+config command
+	option name '5. boot log'
+	option command 'cat /etc/srour-boot.log 2>/dev/null | tail -60'
+
+config command
+	option name '6. radios'
+	option command 'for p in /sys/class/ieee80211/*; do echo "$(basename $p):"; iw phy $(basename $p) info | grep -E "Band|MHz" | head -12; done'

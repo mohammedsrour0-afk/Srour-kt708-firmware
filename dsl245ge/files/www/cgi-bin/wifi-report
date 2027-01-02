@@ -1,0 +1,14 @@
+#!/bin/sh
+# CGI: generates the wifi diagnostic report when the page is requested.
+# http://192.168.1.1/cgi-bin/wifi-report
+echo "Content-Type: text/plain; charset=utf-8"
+echo "Cache-Control: no-store"
+echo ""
+
+if [ -x /usr/sbin/srour-wifi-report ]; then
+	/usr/sbin/srour-wifi-report 2>&1
+else
+	echo "ERROR: /usr/sbin/srour-wifi-report is missing."
+	echo "The v50 package did not install its report generator."
+	echo "Check that the restore archive was uploaded to System -> Backup / Flash Firmware."
+fi

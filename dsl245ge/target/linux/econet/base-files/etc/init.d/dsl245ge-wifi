@@ -1,15 +1,25 @@
 #!/bin/sh /etc/rc.common
-# D-Link DSL-245GE — يظبط الواي فاي من الراديوهات اللي موجودة فعلاً على PCIe.
+# D-Link DSL-245GE — builds the wifi config from the radios that actually exist,
+# tries band/htmode combinations until one comes up, records every attempt in
+# /tmp/srour-wifi-attempts.txt, then regenerates the report in /www/wifi.txt.
 #
-# الجهاز بيطلع راديو واحد أو اتنين حسب اللي اتعرّف عليه. السكربت ده مش بيفترض
-# عدد ولا نوع: بيقرا /sys/class/ieee80211 ويسأل iw عن باند كل راديو، وبيبني
-# الإعداد على كده. لو عدد الراديوهات في /etc/config/wireless مش مطابق للموجود،
-# بيعيد بناء الملف من الأول. كل خطوة بتتكتب في /etc/srour-boot.log.
+# The same report can be generated on demand at
+# http://192.168.1.1/cgi-bin/wifi-report without rebooting.
 START=98
 STOP=10
 
 LOG=/etc/srour-boot.log
-log() { echo "wifi: $*" >> "$LOG" 2>/dev/null; }
+ATTEMPTS=/tmp/srour-wifi-attempts.txt
+REPORT=/usr/sbin/srour-wifi-report
+
+log() {
+	echo "wifi: $*" >> "$LOG" 2>/dev/null
+	logger -t dsl245ge-wifi "$*" 2>/dev/null
+}
+
+att() {
+	echo "$*" >> "$ATTEMPTS" 2>/dev/null
+}
 
 phys() {
 	for d in /sys/class/ieee80211/*; do
@@ -29,49 +39,89 @@ radio_sections() {
 	uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-device$/\1/p"
 }
 
+write_radio() { # $1=index $2=phy $3=band $4=channel $5=htmode $6=ssid
+	uci -q batch <<-EOF
+		set wireless.radio$1='wifi-device'
+		set wireless.radio$1.type='mac80211'
+		set wireless.radio$1.phy='$2'
+		set wireless.radio$1.band='$3'
+		set wireless.radio$1.channel='$4'
+		set wireless.radio$1.htmode='$5'
+		set wireless.radio$1.country='EG'
+		set wireless.radio$1.disabled='0'
+		set wireless.default_radio$1='wifi-iface'
+		set wireless.default_radio$1.device='radio$1'
+		set wireless.default_radio$1.network='lan'
+		set wireless.default_radio$1.mode='ap'
+		set wireless.default_radio$1.ssid='$6'
+		set wireless.default_radio$1.encryption='none'
+		set wireless.default_radio$1.disabled='0'
+	EOF
+}
+
 rebuild() {
 	log "rebuilding /etc/config/wireless from the radios that exist"
+	att "rebuilding config from the radios that exist"
 	[ -s /etc/config/wireless ] && cp /etc/config/wireless /etc/config/wireless.old 2>/dev/null
 	rm -f /etc/config/wireless
 	touch /etc/config/wireless
 	idx=0
 	for p in $(phys); do
 		band=$(phy_band "$p")
+		if [ -z "$band" ]; then
+			band=2g
+			log "$p: iw did not report a band, starting with 2g"
+			att "$p: iw reported no band, starting with 2g"
+		fi
 		case "$band" in
 		5g) ch=36; ht=VHT80; ssid='Ⓢ swrt 5G' ;;
-		*)  band=2g; ch=6;  ht=HT20;  ssid='Ⓢ swrt' ;;
+		*)  ch=6;  ht=HT20;  ssid='Ⓢ swrt' ;;
 		esac
-		uci -q batch <<-EOF
-			set wireless.radio$idx='wifi-device'
-			set wireless.radio$idx.type='mac80211'
-			set wireless.radio$idx.phy='$p'
-			set wireless.radio$idx.band='$band'
-			set wireless.radio$idx.channel='$ch'
-			set wireless.radio$idx.htmode='$ht'
-			set wireless.radio$idx.country='EG'
-			set wireless.radio$idx.disabled='0'
-			set wireless.default_radio$idx='wifi-iface'
-			set wireless.default_radio$idx.device='radio$idx'
-			set wireless.default_radio$idx.network='lan'
-			set wireless.default_radio$idx.mode='ap'
-			set wireless.default_radio$idx.ssid='$ssid'
-			set wireless.default_radio$idx.encryption='none'
-			set wireless.default_radio$idx.disabled='0'
-		EOF
-		log "  radio$idx phy=$p band=$band ssid=$ssid"
+		write_radio "$idx" "$p" "$band" "$ch" "$ht" "$ssid"
+		log "  radio$idx phy=$p band=$band channel=$ch htmode=$ht"
+		att "wrote radio$idx phy=$p band=$band channel=$ch htmode=$ht ssid=$ssid"
 		idx=$((idx + 1))
 	done
 	uci -q commit wireless
-	log "  radios written: $idx"
+	att "radios written: $idx"
+}
+
+radio_up() {
+	iw dev 2>/dev/null | grep -q "phy#${1#phy}" && return 0
+	iwinfo "$1" info 2>/dev/null | grep -q 'ESSID' && return 0
+	return 1
+}
+
+try_radio() { # $1=radio $2=phy $3=band $4=channel $5=htmode
+	uci -q set "wireless.$1.band=$3"
+	uci -q set "wireless.$1.channel=$4"
+	uci -q set "wireless.$1.htmode=$5"
+	uci -q commit wireless
+	wifi up "$1" 2>/dev/null
+	sleep 4
+	if radio_up "$2"; then
+		log "$1 ($2) up: band=$3 channel=$4 htmode=$5"
+		att "attempt $1 band=$3 channel=$4 htmode=$5 -> UP"
+		return 0
+	fi
+	err=$(logread 2>/dev/null | grep -iE 'hostapd|wpad|wlan' | tail -2 | tr '\n' ' ')
+	log "$1 ($2) failed: band=$3 channel=$4 htmode=$5"
+	att "attempt $1 band=$3 channel=$4 htmode=$5 -> FAILED  err: ${err:-no hostapd line}"
+	return 1
 }
 
 boot() {
 	[ -f "$LOG" ] || : > "$LOG"
+	: > "$ATTEMPTS" 2>/dev/null
+	att "boot script started $(date '+%H:%M:%S')"
 
 	have=$(phys | tr '\n' ' ')
 	log "phys present: ${have:-none}"
+	att "phys present: ${have:-none}"
 	if [ -z "$have" ]; then
-		log "FAILED: no wifi radio on PCIe (check mt7615/mt76x2 driver + firmware)"
+		log "FAILED: no wifi radio on PCIe"
+		att "RESULT: no wifi radio on PCIe — driver or firmware did not create a phy"
+		[ -x "$REPORT" ] && "$REPORT" >/dev/null 2>&1
 		exit 0
 	fi
 
@@ -82,57 +132,42 @@ boot() {
 		p=$(uci -q get "wireless.$r.phy")
 		[ -n "$p" ] && [ ! -e "/sys/class/ieee80211/$p" ] && missing=1
 	done
-
+	att "hardware: phys=$nphys radios_in_config=$ncfg missing_phy=$missing"
 	if [ ! -s /etc/config/wireless ] || [ "$nphys" != "$ncfg" ] || [ "$missing" = 1 ]; then
 		log "config does not match hardware (phys=$nphys radios=$ncfg missing_phy=$missing)"
 		rebuild
 	fi
 
-	# حتى لو الملف مطابق، اتأكد إن كل راديو على الباند الصح واسم الشبكة الصح
-	changed=0
 	for r in $(radio_sections); do
 		p=$(uci -q get "wireless.$r.phy")
-		band=""
-		[ -n "$p" ] && band=$(phy_band "$p")
-		[ -n "$band" ] || band=$(uci -q get "wireless.$r.band")
-		[ -n "$band" ] || case "$(uci -q get wireless.$r.hwmode)" in 11a) band=5g ;; 11g|11b) band=2g ;; esac
-		case "$band" in
-		5g)
-			[ "$(uci -q get wireless.$r.band)" = "5g" ] || { uci set wireless.$r.band='5g'; changed=1; }
-			[ "$(uci -q get wireless.$r.channel)" = "36" ] || { uci set wireless.$r.channel='36'; changed=1; }
-			[ "$(uci -q get wireless.$r.htmode)" = "VHT80" ] || { uci set wireless.$r.htmode='VHT80'; changed=1; }
-			;;
-		2g)
-			[ "$(uci -q get wireless.$r.band)" = "2g" ] || { uci set wireless.$r.band='2g'; changed=1; }
-			[ "$(uci -q get wireless.$r.channel)" = "6" ] || { uci set wireless.$r.channel='6'; changed=1; }
-			[ "$(uci -q get wireless.$r.htmode)" = "HT20" ] || { uci set wireless.$r.htmode='HT20'; changed=1; }
-			;;
-		esac
-		[ "$(uci -q get wireless.$r.disabled)" = "0" ] || { uci set wireless.$r.disabled='0'; changed=1; }
-		log "radio $r phy=${p:-none} band=${band:-unknown}"
+		[ -n "$p" ] || { att "$r: no phy set, skipped"; continue; }
+		[ -e "/sys/class/ieee80211/$p" ] || { att "$r: phy $p does not exist, skipped"; continue; }
+		detected=$(phy_band "$p")
+		[ -n "$detected" ] || detected=$(uci -q get "wireless.$r.band")
+		[ -n "$detected" ] || detected=2g
+		log "$r phy=$p iw says band=$detected"
+		att "$r phy=$p iw says band=$detected"
+		if [ "$detected" = "5g" ]; then
+			try_radio "$r" "$p" 5g 36 VHT80 && continue
+			try_radio "$r" "$p" 5g 36 HT20 && continue
+			try_radio "$r" "$p" 5g 44 HT20 && continue
+			try_radio "$r" "$p" 2g 6 HT20 && continue
+		else
+			try_radio "$r" "$p" 2g 6 HT20 && continue
+			try_radio "$r" "$p" 2g 1 HT20 && continue
+			try_radio "$r" "$p" 5g 36 HT20 && continue
+			try_radio "$r" "$p" 5g 36 VHT80 && continue
+		fi
+		log "$r: every combination failed"
+		att "$r: every combination failed — driver or calibration problem"
 	done
 
-	for i in $(uci show wireless 2>/dev/null | sed -n "s/^wireless\.\([^.=]*\)=wifi-iface$/\1/p"); do
-		d=$(uci -q get "wireless.$i.device")
-		band=$(uci -q get "wireless.$d.band")
-		case "$band" in 5g) ssid='Ⓢ swrt 5G' ;; *) ssid='Ⓢ swrt' ;; esac
-		[ -n "$(uci -q get wireless.$i.ssid)" ] || { uci set "wireless.$i.ssid=$ssid"; changed=1; }
-		[ "$(uci -q get wireless.$i.network)" = "lan" ] || { uci set "wireless.$i.network=lan"; changed=1; }
-		[ "$(uci -q get wireless.$i.mode)" = "ap" ] || { uci set "wireless.$i.mode=ap"; changed=1; }
-		[ "$(uci -q get wireless.$i.disabled)" = "0" ] || { uci set "wireless.$i.disabled=0"; changed=1; }
-		log "iface $i dev=$d band=${band:-?} ssid=$(uci -q get wireless.$i.ssid)"
-	done
-
-	[ "$changed" = "1" ] && { uci commit wireless; log "wireless config updated in place"; }
-
-	wifi up 2>/dev/null
-	sleep 3
-	up=$(iwinfo 2>/dev/null | grep -c '^phy')
-	log "radios up: $up of $nphys"
-	for p in $(phys); do
-		ssid=$(iwinfo "$p" info 2>/dev/null | sed -n "s/.*ESSID: *//p" | head -1)
-		log "  $p ssid=${ssid:-none}"
-	done
-	[ "$up" = "0" ] && log "FAILED: radios present but none came up (hostapd/driver)"
+	att "boot script finished $(date '+%H:%M:%S')"
+	if [ -x "$REPORT" ]; then
+		"$REPORT" >/dev/null 2>&1
+		log "report written to /www/wifi.txt"
+	else
+		log "FAILED: $REPORT missing, no report written"
+	fi
 	exit 0
 }
