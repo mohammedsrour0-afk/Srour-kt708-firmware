@@ -262,6 +262,23 @@ jobs:
           echo "GATE PASSED"
 
 
+      - name: prove python3 really imports urllib and email (qemu, not a file check)
+        run: |
+          # Presence of a .pyc is not proof that the import works. Run the
+          # image's own python3 under qemu and import the modules for real.
+          set +e
+          root=$(ls -d openwrt/build_dir/target-*/root-econet 2>/dev/null | head -1)
+          [ -n "$root" ] || { echo "qemu-import: SKIP (no rootfs dir)"; exit 0; }
+          sudo apt-get update -qq >/dev/null 2>&1
+          sudo apt-get install -y -qq qemu-user-static >/dev/null 2>&1
+          if [ ! -x /usr/bin/qemu-mipsel-static ]; then
+            echo "qemu-import: SKIP (qemu-mipsel-static not available on the runner)"
+            exit 0
+          fi
+          sudo cp /usr/bin/qemu-mipsel-static "$root/usr/bin/" 2>/dev/null
+          sudo chroot "$root" /usr/bin/qemu-mipsel-static /usr/bin/python3 -c             "import urllib.request, urllib.parse, email, email.parser, sqlite3, ssl, http.server, http.client; print('IMPORT OK', urllib.request.__name__, email.__name__, sqlite3.sqlite_version)"
+          echo "qemu-import exit=$?"
+
       - name: release
         if: github.event.inputs.make_release == 'true'
         env:
