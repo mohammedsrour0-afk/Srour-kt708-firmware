@@ -83,6 +83,29 @@ build() {
 	say "regulatory: $(iw reg get 2>&1 | head -3 | tr '\n' ' ')"
 	say ""
 
+	say "== PACKAGES (wifi) =="
+	if command -v opkg >/dev/null 2>&1; then
+		opkg list-installed 2>/dev/null | grep -iE 'wpad|hostapd|mac80211|wifi-scripts|netifd|ubus' | sed 's/^/pkg: /'
+	elif command -v apk >/dev/null 2>&1; then
+		apk list --installed 2>/dev/null | grep -iE 'wpad|hostapd|mac80211|wifi-scripts|netifd|ubus' | sed 's/^/pkg: /'
+	else
+		ls /lib/apk/packages/ 2>/dev/null | grep -iE 'wpad|hostapd|mac80211|wifi-scripts|netifd|ubus' | sed 's/^/pkg: /'
+	fi
+	say ""
+
+	say "== FIRMWARE FILES =="
+	ls -l /lib/firmware/mediatek/ 2>/dev/null | sed 's/^/fw: /'
+	ls -l /lib/firmware/mt7662*.bin 2>/dev/null | sed 's/^/fw: /'
+	say ""
+
+	say "== UBUS WIRELESS STATUS =="
+	ubus call network.wireless status 2>&1 | head -60 | sed 's/^/ubus: /'
+	say ""
+
+	say "== LOGREAD (first 30 lines after boot) =="
+	logread 2>/dev/null | head -30 | sed 's/^/early: /'
+	say ""
+
 	say "== KERNEL =="
 	logread 2>/dev/null | grep -iE 'mt76|pcie|pci .*link|cfg80211|hostapd|wpad|wlan' | tail -20 | sed 's/^/kern: /'
 	say ""
