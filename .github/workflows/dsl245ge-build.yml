@@ -195,26 +195,6 @@ jobs:
             echo "MISSING $img"
           fi
 
-          echo "== gate"
-          fail=0
-          chk() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
-          chk "network file present"      '[ -s "$root/etc/config/network" ]'
-          chk "br-lan uses lan1..lan4"    'grep -q "list ports .lan1." "$root/etc/config/network" && grep -q "list ports .lan4." "$root/etc/config/network"'
-          chk "eth0 not in br-lan"        '! grep -q "list ports .eth0." "$root/etc/config/network"'
-          chk "lan ip 192.168.1.1"        'grep -q "192.168.1.1" "$root/etc/config/network"'
-          chk "dhcp pool .100"            'grep -q "option start .100." "$root/etc/config/dhcp"'
-          chk "hostname SROUR-DSL245GE"   'grep -q "SROUR-DSL245GE" "$root/etc/config/system"'
-          chk "wireless has 2 ssids"      'grep -q "swrt 5G" "$root/etc/config/wireless" && grep -q "ssid .Ⓢ swrt." "$root/etc/config/wireless"'
-          chk "board.d case present"      'grep -q "dlink,dsl-245ge" "$root/etc/board.d/02_network"'
-          for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
-            chk "rc.d $svc" 'ls "$root/etc/rc.d" | grep -q "$svc"'
-          done
-          for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/bin/python3 /usr/sbin/nft /sbin/tc; do
-            chk "binary $b" '[ -e "$root$b" ]'
-          done
-          [ "$fail" = "0" ] || { echo "GATE FAILED"; exit 1; }
-          echo "GATE PASSED"
-
       - name: verify the package-update path
         run: |
           # apk needs feed URLs for THIS target; without them the Software
@@ -249,6 +229,38 @@ jobs:
           name: dsl245ge-images
           path: out/
           if-no-files-found: error
+
+      - name: gate on the image contents
+        run: |
+          # This runs after the artifact upload on purpose: the image is
+          # already saved, so a mistake in this script costs a red build, not
+          # another 75-minute rebuild.
+          set +e
+          root=$(ls -d openwrt/build_dir/target-*/root-econet 2>/dev/null | head -1)
+          [ -n "$root" ] || root=$(ls -d openwrt/build_dir/target-*/root-* 2>/dev/null | grep -v -e orig -e cache | head -1)
+          echo "rootfs dir: $root"
+          [ -n "$root" ] || { echo "FATAL: no rootfs dir in build_dir"; exit 1; }
+          echo "== gate"
+          fail=0
+          chk() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
+          chk "network file present"      '[ -s "$root/etc/config/network" ]'
+          chk "br-lan uses lan1..lan4"    'grep -q "list ports .lan1." "$root/etc/config/network" && grep -q "list ports .lan4." "$root/etc/config/network"'
+          chk "eth0 not in br-lan"        '! grep -q "list ports .eth0." "$root/etc/config/network"'
+          chk "lan ip 192.168.1.1"        'grep -q "192.168.1.1" "$root/etc/config/network"'
+          chk "dhcp pool .100"            'grep -q "option start .100." "$root/etc/config/dhcp"'
+          chk "hostname SROUR-DSL245GE"   'grep -q "SROUR-DSL245GE" "$root/etc/config/system"'
+          chk "wireless has 2 ssids"      'grep -q "swrt 5G" "$root/etc/config/wireless" && grep -q "ssid .Ⓢ swrt." "$root/etc/config/wireless"'
+          chk "board.d case present"      'grep -q "dlink,dsl-245ge" "$root/etc/board.d/02_network"'
+          for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
+            chk "rc.d $svc" 'ls "$root/etc/rc.d" | grep -q "$svc"'
+          done
+          for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/bin/python3 /usr/sbin/nft; do
+            chk "binary $b" '[ -e "$root$b" ]'
+          done
+          chk "binary tc" '[ -e "$root/usr/sbin/tc" ] || [ -e "$root/sbin/tc" ]'
+          [ "$fail" = "0" ] || { echo "GATE FAILED"; exit 1; }
+          echo "GATE PASSED"
+
 
       - name: release
         if: github.event.inputs.make_release == 'true'
