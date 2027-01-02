@@ -77,6 +77,11 @@ jobs:
           # unpacks it into /tmp at boot (its own design), which costs no
           # overlay space -- pre-extracting it would cost 5 MB of flash.
           mkdir -p openwrt/files
+          # /etc/config files go through the files/ overlay, not the target
+          # base-files: dnsmasq and firewall4 already ship dhcp/firewall and
+          # apk refuses to overwrite a conffile owned by base-files.
+          cp -r dsl245ge/files/. openwrt/files/
+          ls -l openwrt/files/etc/config/
           tar xzf dsl245ge/packages/srour-theme.tar.gz -C openwrt/files
           tar xzf dsl245ge/packages/srour-radius-v41c.tar.gz -C openwrt/files
           chmod 755 openwrt/files/etc/init.d/srour-theme \
