@@ -98,6 +98,44 @@ build() {
 	ls -l /lib/firmware/mt7662*.bin 2>/dev/null | sed 's/^/fw: /'
 	say ""
 
+	say "== BOOT: did anything rewrite the wireless config? =="
+	say "init.d/dsl245ge-wifi: $([ -e /etc/init.d/dsl245ge-wifi ] && echo PRESENT-BAD || echo absent-good)"
+	say "rc.d dsl245ge-wifi links: $(ls /etc/rc.d/ 2>/dev/null | grep -c dsl245ge-wifi)"
+	say "boot script patch: $(grep -c 'srour: skipping wifi config' /etc/init.d/boot 2>/dev/null) marker line(s)"
+	say "rc.local wifi up: $(grep -c 'wifi up' /etc/rc.local 2>/dev/null) line(s)"
+	say "uci-defaults 36_srour-wifi-name: $([ -f /etc/uci-defaults/36_srour-wifi-name ] && echo still-there-not-run || echo ran-and-removed)"
+	say "rc order: $(ls /etc/rc.d/ 2>/dev/null | grep -E '^(S10boot|S19wpad|S20network|S95done|S9[0-9]dsl245ge)' | tr '\n' ' ')"
+	logread 2>/dev/null | grep -i 'srour' | tail -20 | sed 's/^/note: /'
+	say ""
+
+	say "== /etc/config/wireless: image vs device =="
+	if [ -f /usr/share/dsl245ge/wireless.image ]; then
+		say "image  md5: $(md5sum /usr/share/dsl245ge/wireless.image | cut -d' ' -f1)"
+		say "device md5: $(md5sum /etc/config/wireless 2>/dev/null | cut -d' ' -f1)"
+		if cmp -s /usr/share/dsl245ge/wireless.image /etc/config/wireless; then
+			say "IDENTICAL: nothing rewrote the shipped config"
+		else
+			say "DIFFERENT: something rewrote the config after boot"
+		fi
+		say "-- image, first 40 lines --"
+		head -40 /usr/share/dsl245ge/wireless.image | sed 's/^/img: /'
+		say "-- device, first 40 lines --"
+		head -40 /etc/config/wireless 2>/dev/null | sed 's/^/dev: /'
+	else
+		say "image copy /usr/share/dsl245ge/wireless.image MISSING"
+	fi
+	say ""
+
+	say "== HOSTAPD / WPAD PROCESSES =="
+	ps w 2>/dev/null | grep '[h]ostapd' | sed 's/^/ps: /'
+	ps w 2>/dev/null | grep '[w]pad' | sed 's/^/ps: /'
+	say "hostapd count: $(ps w 2>/dev/null | grep -c '[h]ostapd')  wpad count: $(ps w 2>/dev/null | grep -c '[w]pad')"
+	say ""
+
+	say "== LOGREAD (last 30 lines) =="
+	logread 2>/dev/null | tail -30 | sed 's/^/tail: /'
+	say ""
+
 	say "== UBUS WIRELESS STATUS =="
 	ubus call network.wireless status 2>&1 | head -60 | sed 's/^/ubus: /'
 	say ""
