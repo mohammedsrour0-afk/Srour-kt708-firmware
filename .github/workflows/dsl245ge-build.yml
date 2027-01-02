@@ -88,7 +88,8 @@ jobs:
             openwrt/files/etc/init.d/srour-theme \
             openwrt/files/etc/init.d/srour-radius \
             openwrt/files/etc/uci-defaults/* \
-            openwrt/files/www/cgi-bin/* 2>/dev/null || true
+            openwrt/files/www/cgi-bin/* \
+            openwrt/files/usr/sbin/srour-* 2>/dev/null || true
           # This device is a custom port, not an official OpenWrt target, so
           # Attended Sysupgrade cannot build an image for it. Do not ship the
           # app and let it pretend otherwise.
