@@ -148,34 +148,72 @@ jobs:
 
       - name: inspect the built rootfs
         run: |
-          # Everything below is read from the image that will be flashed, not
-          # from the build inputs. No device needed for any of it.
-          root=$(ls -d openwrt/build_dir/target-*/root-mips_24kc | head -1)
-          echo "== /etc/rc.d"; ls "$root/etc/rc.d" 2>/dev/null
-          echo "== /etc/config"; ls "$root/etc/config" 2>/dev/null
-          echo "== board.d/02_network (dsl-245ge case)"
-          grep -n -A3 "dsl-245ge" "$root/etc/board.d/02_network" 2>/dev/null || echo "MISSING board.d/02_network"
-          for c in network dhcp firewall system wireless; do
+          # Everything below is read from the rootfs that the image was built
+          # from, and then again from the squashfs inside the finished trx.
+          set +e
+          root=$(ls -d openwrt/build_dir/target-*/root-econet 2>/dev/null | head -1)
+          [ -n "$root" ] || root=$(ls -d openwrt/build_dir/target-*/root-* 2>/dev/null | grep -v -e orig -e cache | head -1)
+          echo "rootfs dir: $root"
+          [ -n "$root" ] || { echo "FATAL: no rootfs dir in build_dir"; exit 1; }
+
+          echo "== /etc/config"; ls "$root/etc/config"
+          for c in network dhcp firewall system wireless luci; do
             echo "---- /etc/config/$c"
             cat "$root/etc/config/$c" 2>/dev/null || echo "MISSING"
           done
+          echo "== board.d/02_network (dsl-245ge case)"
+          grep -n -A3 "dsl-245ge" "$root/etc/board.d/02_network" 2>/dev/null || echo "MISSING board.d/02_network"
+          echo "== /etc/rc.d"; ls -l "$root/etc/rc.d"
           echo "== web + dhcp + wifi binaries"
           for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/sbin/hostapd \
                    /usr/sbin/iw /sbin/wifi /usr/bin/python3 /usr/sbin/nft /sbin/tc; do
             [ -e "$root$b" ] && echo "OK   $b" || echo "MISS $b"
           done
-          echo "== luci config"; cat "$root/etc/config/luci" 2>/dev/null | head -12
-          echo "== init scripts + rc.d links"
-          ls -l "$root/etc/rc.d" 2>/dev/null
           echo "== srour files"
-          ls -l "$root/etc/srour-firmware-version" 2>/dev/null
-          cat "$root/etc/srour-firmware-version" 2>/dev/null
+          cat "$root/etc/srour-firmware-version" 2>/dev/null || echo "MISSING version file"
           ls "$root/etc/srour-radius/" 2>/dev/null
-          ls "$root/www/luci-static/resources/view/" 2>/dev/null | head
           ls "$root/www/cgi-bin/" 2>/dev/null
-          echo "== theme templates"; ls "$root/usr/share/ucode/luci/template/themes/srour/" 2>/dev/null
-          echo "== wireless config present in image? (should be no: generated at first boot)"
-          ls "$root/etc/config/wireless" 2>/dev/null || echo "absent (expected)"
+          ls "$root/usr/share/ucode/luci/template/themes/srour/" 2>/dev/null
+
+          echo "== proof from the finished image (squashfs inside the trx)"
+          img=openwrt/bin/targets/econet/en751627/openwrt-econet-en751627-dlink_dsl-245ge-squashfs-tclinux.trx
+          ls -l openwrt/bin/targets/econet/en751627/
+          if [ -f "$img" ]; then
+            dd if="$img" of=/tmp/root.sqfs bs=4096 skip=992 status=none
+            if command -v unsquashfs >/dev/null 2>&1; then
+              rm -rf /tmp/sq
+              unsquashfs -q -d /tmp/sq /tmp/root.sqfs >/dev/null 2>&1
+              echo "---- network from the image"; cat /tmp/sq/etc/config/network
+              echo "---- wireless from the image"; cat /tmp/sq/etc/config/wireless
+              echo "---- rc.d from the image"; ls /tmp/sq/etc/rc.d
+              echo "---- board.d from the image"; grep -n -A3 "dsl-245ge" /tmp/sq/etc/board.d/02_network
+              echo "---- python3 in the image"; ls -l /tmp/sq/usr/bin/python3
+            else
+              echo "unsquashfs not available on the runner"
+            fi
+          else
+            echo "MISSING $img"
+          fi
+
+          echo "== gate"
+          fail=0
+          chk() { if eval "$2"; then echo "PASS $1"; else echo "FAIL $1"; fail=1; fi; }
+          chk "network file present"      '[ -s "$root/etc/config/network" ]'
+          chk "br-lan uses lan1..lan4"    'grep -q "list ports .lan1." "$root/etc/config/network" && grep -q "list ports .lan4." "$root/etc/config/network"'
+          chk "eth0 not in br-lan"        '! grep -q "list ports .eth0." "$root/etc/config/network"'
+          chk "lan ip 192.168.1.1"        'grep -q "192.168.1.1" "$root/etc/config/network"'
+          chk "dhcp pool .100"            'grep -q "option start .100." "$root/etc/config/dhcp"'
+          chk "hostname SROUR-DSL245GE"   'grep -q "SROUR-DSL245GE" "$root/etc/config/system"'
+          chk "wireless has 2 ssids"      'grep -q "swrt 5G" "$root/etc/config/wireless" && grep -q "ssid .Ⓢ swrt." "$root/etc/config/wireless"'
+          chk "board.d case present"      'grep -q "dlink,dsl-245ge" "$root/etc/board.d/02_network"'
+          for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
+            chk "rc.d $svc" 'ls "$root/etc/rc.d" | grep -q "$svc"'
+          done
+          for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/bin/python3 /usr/sbin/nft /sbin/tc; do
+            chk "binary $b" '[ -e "$root$b" ]'
+          done
+          [ "$fail" = "0" ] || { echo "GATE FAILED"; exit 1; }
+          echo "GATE PASSED"
 
       - name: verify the package-update path
         run: |
