@@ -8,10 +8,10 @@ say() { echo "$(date '+%H:%M:%S') bootcheck: $*" >> "$LOG" 2>/dev/null; }
 for cfg in network dhcp firewall system luci; do
 	[ -f "/etc/config/$cfg" ] && say "config $cfg present" || say "MISSING config $cfg"
 done
-# wireless: الملف موجود في الصورة؛ لو اتمسح بيتولّد في dsl245ge-wifi
-[ -f /etc/config/wireless ] && say "config wireless present" || say "config wireless absent (dsl245ge-wifi will generate it)"
+# wireless: الملف جاي جوه الصورة، ومفيش أي سكربت بيكتبه أو بيعدّله
+[ -f /etc/config/wireless ] && say "config wireless present" || say "MISSING config wireless"
 
-for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
+for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net; do
 	if [ -x "/etc/init.d/$svc" ]; then
 		/etc/init.d/$svc enabled || { /etc/init.d/$svc enable; say "enabled $svc"; }
 	else
@@ -27,5 +27,6 @@ done
 say "hostname: $(uci -q get system.@system[0].hostname)"
 say "lan ip: $(uci -q get network.lan.ipaddr)"
 say "br-lan ports: $(uci -q get network.@device[0].ports | tr '\n' ' ')"
+say "wireless config: $(wc -l < /etc/config/wireless 2>/dev/null) lines, not touched by any boot script"
 say "firmware: $(cat /etc/srour-firmware-version 2>/dev/null)"
 exit 0

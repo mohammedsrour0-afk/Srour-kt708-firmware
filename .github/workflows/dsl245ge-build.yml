@@ -286,7 +286,7 @@ jobs:
           chk "uhttpd cgi_prefix"         'grep -q "cgi_prefix" "$root/etc/config/uhttpd"'
           chk "commands app config"       '[ -s "$root/etc/config/commands" ]'
           chk "version shows SROUR v51"   'grep -q "SROUR v51" "$root/etc/openwrt_release"'
-          for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net dsl245ge-wifi; do
+          for svc in network firewall dnsmasq odhcpd uhttpd wpad srour-radius dsl245ge-net; do
             chk "rc.d $svc" 'ls "$root/etc/rc.d" | grep -q "$svc"'
           done
           for b in /usr/sbin/uhttpd /usr/sbin/dnsmasq /usr/sbin/wpad /usr/bin/python3 /usr/sbin/nft; do
